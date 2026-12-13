@@ -66,6 +66,11 @@ function choose(result: SearchResult) {
   open.value = false
 }
 
+function dismiss() {
+  field.value?.focus()
+  open.value = false
+}
+
 function close(event: FocusEvent) {
   if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null))
     open.value = false
@@ -73,14 +78,7 @@ function close(event: FocusEvent) {
 </script>
 
 <template>
-  <div
-    class="search"
-    @focusout="close"
-    @keydown.esc="
-      field?.focus()
-      open = false
-    "
-  >
+  <div class="search" @focusout="close" @keydown.esc="dismiss">
     <input
       ref="field"
       v-model="query"
