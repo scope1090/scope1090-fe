@@ -1,0 +1,144 @@
+import http from 'node:http'
+import { WebSocketServer, WebSocket } from 'ws'
+
+const scenario = process.env.SCOPE_MOCK_SCENARIO
+const started = Date.now()
+const rows = Array.from({ length: 48 }, (_, i) => ({
+  icao24: (0x71be00 + i).toString(16),
+  callsign: i % 9 ? (i % 2 ? 'KAL' : 'AAR') + (101 + i) : undefined,
+  lat: 34.15 + (i % 8) * 0.48,
+  lon: 125.1 + Math.floor(i / 8) * 0.87,
+  alt_baro_ft: i % 9 ? 2000 + (i % 17) * 2000 : undefined,
+  gs_kt: i % 9 ? 180 + (i % 12) * 21 : undefined,
+  track_deg: i % 9 ? (i * 33) % 360 : undefined,
+  phase: i % 4 ? 'CRUISE' : 'DESCENT',
+  quality: i % 13 ? 'OK' : 'SUSPECT',
+  stale: i % 11 === 0,
+}))
+
+function aircraft() {
+  const now = Date.now()
+  const distance = ((now - started) / 1000) % 90
+  return rows.map((row) => ({
+    ...row,
+    lat:
+      row.lat +
+      (row.stale ? 0 : Math.cos(((row.track_deg ?? 0) * Math.PI) / 180) * distance * 0.002),
+    lon:
+      row.lon +
+      (row.stale ? 0 : Math.sin(((row.track_deg ?? 0) * Math.PI) / 180) * distance * 0.002),
+    age_sec: row.stale ? 65 : 0,
+    ts_event_ms: now - (row.stale ? 65000 : 0),
+  }))
+}
+
+function filter(bounds, altitude = 0) {
+  return aircraft().filter(
+    (a) =>
+      a.lat >= bounds.min_lat &&
+      a.lat <= bounds.max_lat &&
+      a.lon >= bounds.min_lon &&
+      a.lon <= bounds.max_lon &&
+      (!altitude || (a.alt_baro_ft ?? -1) >= altitude),
+  )
+}
+
+function valid(bounds) {
+  return (
+    bounds &&
+    [bounds.min_lat, bounds.max_lat, bounds.min_lon, bounds.max_lon].every(Number.isFinite) &&
+    bounds.min_lat < bounds.max_lat &&
+    bounds.min_lon < bounds.max_lon
+  )
+}
+
+function response(res, status, body) {
+  res.writeHead(status, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify(body))
+}
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1')
+  const failure = (status, code) => response(res, status, { error: { code, message: code } })
+  if (scenario === 'not-ready' && Date.now() - started < 8000) return failure(503, 'NOT_READY')
+  if (url.pathname === '/api/v1/status')
+    return response(res, 200, { ready: true, stream_now_ms: Date.now(), count: rows.length })
+  if (url.pathname === '/api/v1/aircraft') {
+    const keys = ['min_lat', 'min_lon', 'max_lat', 'max_lon']
+    const bounds = Object.fromEntries(
+      keys.map((key) => [key, url.searchParams.has(key) ? Number(url.searchParams.get(key)) : NaN]),
+    )
+    if (!valid(bounds)) return failure(400, 'INVALID_BBOX')
+    const matches = filter(bounds, Number(url.searchParams.get('min_alt_ft')))
+    const limit = Math.min(5000, Math.max(1, Number(url.searchParams.get('limit') || 1000)))
+    const data = matches.slice(0, limit)
+    return response(res, 200, {
+      stream_now_ms: Date.now(),
+      count: data.length,
+      truncated: data.length < matches.length,
+      aircraft: data,
+    })
+  }
+  const item = aircraft().find((a) => url.pathname === '/api/v1/aircraft/' + a.icao24)
+  if (item) return response(res, 200, item)
+  return failure(404, 'NOT_FOUND')
+})
+
+const wss = new WebSocketServer({ server, path: '/ws/aircraft' })
+let triggered = false
+wss.on('connection', (socket) => {
+  let seq = 0
+  let subscription
+  let ids = new Set()
+  let deltaCount = 0
+  const send = (data) => {
+    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(data))
+  }
+  const visible = () => {
+    const all = filter(subscription.bbox, subscription.min_alt_ft)
+    const matches = all.slice(0, scenario === 'truncated' ? 10 : subscription.max_results)
+    return { aircraft: matches, truncated: matches.length < all.length }
+  }
+  socket.on('message', (raw) => {
+    let data
+    try {
+      data = JSON.parse(raw)
+    } catch {
+      return
+    }
+    if (!data || typeof data !== 'object') return
+    if (data.type === 'ping') return send({ type: 'pong' })
+    if (data.type === 'unsubscribe') {
+      subscription = undefined
+      return
+    }
+    if (data.type !== 'subscribe') return
+    if (!valid(data.bbox)) return send({ type: 'error', code: 'INVALID_BBOX' })
+    if (scenario === 'not-ready' && Date.now() - started < 8000)
+      return send({ type: 'error', code: 'NOT_READY' })
+    subscription = { ...data, max_results: Math.max(1, Math.min(3000, data.max_results || 2000)) }
+    const snapshot = visible()
+    ids = new Set(snapshot.aircraft.map((a) => a.icao24))
+    send({ type: 'snapshot', seq: ++seq, stream_now_ms: Date.now(), ...snapshot })
+  })
+  const interval = setInterval(() => {
+    if (!subscription) return
+    deltaCount++
+    if (!triggered && deltaCount === 3 && ['gap', 'disconnect'].includes(scenario)) {
+      triggered = true
+      if (scenario === 'disconnect') {
+        socket.close(1012)
+        return
+      }
+      seq++
+    }
+    const { aircraft: upsert } = visible()
+    const next = new Set(upsert.map((a) => a.icao24))
+    const remove = [...ids].filter((id) => !next.has(id))
+    ids = next
+    if (upsert.length || remove.length)
+      send({ type: 'delta', seq: ++seq, stream_now_ms: Date.now(), upsert, remove })
+  }, 1000)
+  socket.on('close', () => clearInterval(interval))
+})
+server.listen(8089, '127.0.0.1', () => console.log('Mock ADS-B API on http://127.0.0.1:8089'))

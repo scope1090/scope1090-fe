@@ -9,8 +9,12 @@
     "preview": "vite preview",
     "build-only": "vite build",
     "type-check": "vue-tsc --build",
+    "dev:mock": "run-p mock:server mock:web",
+    "mock:server": "node scripts/mock-server.mjs",
+    "mock:web": "vite --mode mock",
     "lint": "eslint src vite.config.ts",
-    "format": "prettier --write src vite.config.ts scripts .github/workflows"
+    "format": "prettier --write src vite.config.ts scripts .github/workflows",
+    "test": "node --experimental-strip-types --test scripts/aircraft.test.mjs"
   },
   "dependencies": {
     "@deck.gl/layers": "^9.4.2",
