@@ -4,6 +4,7 @@ import MapView from './MapView.vue'
 import AircraftSearch from './AircraftSearch.vue'
 import EventPanel from './EventPanel.vue'
 import AirportTrafficPanel from './AirportTrafficPanel.vue'
+import AiQueryPanel from './AiQueryPanel.vue'
 import type { FlightEvent } from './flightEvents'
 import { useAircraftTrack } from './useAircraftTrack'
 import { isAircraft, type Aircraft, type Bounds } from './aircraft'
@@ -12,7 +13,7 @@ import { apiBase, mockMode, useAircraftStream } from './useAircraftStream'
 const importSource = import.meta.env.VITE_DATA_SOURCE
 const map = ref<InstanceType<typeof MapView>>()
 const altitude = ref(0)
-type Panel = 'events' | 'traffic'
+type Panel = 'events' | 'traffic' | 'ai'
 const panel = ref<Panel>()
 const now = ref(Date.now())
 const detail = ref<Aircraft>()
@@ -155,6 +156,15 @@ onUnmounted(() => window.clearInterval(timer))
         >
           공항 통행량
         </button>
+        <button
+          v-if="mockMode"
+          type="button"
+          class="reset"
+          :aria-pressed="panel === 'ai'"
+          @click="togglePanel('ai')"
+        >
+          AI 질의
+        </button>
         <label class="altitude">
           <span>최저 고도</span>
           <input
@@ -192,6 +202,7 @@ onUnmounted(() => window.clearInterval(timer))
         @select="focusAircraft"
         @close="panel = undefined"
       />
+      <AiQueryPanel v-else-if="panel === 'ai'" @close="panel = undefined" />
       <aside v-else-if="selectedId" class="details" aria-label="항공기 상세">
         <div class="details-heading">
           <div>

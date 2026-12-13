@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { parseAiQuery, requestAiQuery } from '../src/aiQuery.ts'
 import { Readable } from 'node:stream'
 import { handleMockAgent } from './mock-agent.mjs'
 import { loadAircraftCount, mockAircraftRows } from './mock-aircraft.mjs'
@@ -125,4 +126,64 @@ test('agent mock grounds known counts and leaves unsupported questions unverifie
   assert.equal((await mockQuestion(' ')).status, 400)
   assert.equal((await mockQuestion('현재 항공기는 몇 대?', 'agent-rate-limit')).status, 429)
   assert.equal((await mockQuestion('현재 항공기는 몇 대?', 'agent-not-ready')).status, 503)
+})
+
+test('AI result preserves verified claims separately from the confidence note', () => {
+  const data = {
+    claims: ['48대가 추적 중입니다.'],
+    confidence_note: '모의 데이터',
+    facts_as_of_stream_ms: 123,
+  }
+  assert.deepEqual(parseAiQuery(data), {
+    claims: data.claims,
+    confidenceNote: data.confidence_note,
+    factsAsOf: 123,
+  })
+  assert.deepEqual(parseAiQuery({ claims: [] }).claims, [])
+  assert.throws(() => parseAiQuery({ claims: [{ unverified: 1 }] }))
+  assert.throws(() => parseAiQuery({ ...data, facts_as_of_stream_ms: '123' }))
+})
+
+test('AI request posts the question and distinguishes server errors', async (t) => {
+  const payload = { claims: ['확인된 사실'] }
+  let status = 200
+  const fetch = t.mock.method(globalThis, 'fetch', async (_, init) => {
+    assert.equal(init.method, 'POST')
+    assert.deepEqual(JSON.parse(init.body), { question: '항공기는 몇 대?' })
+    return Response.json(payload, { status })
+  })
+  const controller = new AbortController()
+  const ask = () => requestAiQuery('/api/v1/agent/query', ' 항공기는 몇 대? ', controller.signal)
+  assert.equal((await ask()).kind, 'ready')
+  status = 429
+  assert.equal((await ask()).kind, 'limited')
+  status = 503
+  assert.equal((await ask()).kind, 'unavailable')
+  assert.equal(fetch.mock.callCount(), 3)
+  assert.equal((await requestAiQuery('/agent/query', ' ', controller.signal)).kind, 'invalid')
+})
+
+test('AI request distinguishes its deadline from user cancellation', async (t) => {
+  t.mock.method(
+    globalThis,
+    'fetch',
+    (_, { signal }) =>
+      new Promise((_, reject) => {
+        const timer = setTimeout(() => reject(new Error('Test fallback deadline')), 250)
+        signal.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer)
+            reject(signal.reason)
+          },
+          { once: true },
+        )
+      }),
+  )
+  const timeout = await requestAiQuery('/agent/query', '질문', new AbortController().signal, 5)
+  assert.equal(timeout.kind, 'timeout')
+  const controller = new AbortController()
+  const pending = requestAiQuery('/agent/query', '질문', controller.signal)
+  controller.abort()
+  assert.equal((await pending).kind, 'cancelled')
 })
