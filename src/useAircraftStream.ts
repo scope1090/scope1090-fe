@@ -13,7 +13,10 @@ type Message =
   | { type: 'error'; code: string }
   | { type: 'pong' }
 
-export const mockMode = import.meta.env.MODE === 'mock'
+export const loadMode = import.meta.env.DEV && import.meta.env.MODE === 'load'
+export const mockMode = loadMode || import.meta.env.MODE === 'mock'
+const maxResults =
+  loadMode && new URLSearchParams(location.search).get('limit') === '3000' ? 3000 : 2000
 export const apiBase = (import.meta.env.VITE_API_BASE || '/api/v1').replace(/\/$/, '')
 
 export function useAircraftStream() {
@@ -46,7 +49,7 @@ export function useAircraftStream() {
 
   function sendSubscription(force = false) {
     if (!desired || socket?.readyState !== WebSocket.OPEN) return
-    const payload = JSON.stringify({ type: 'subscribe', ...desired, max_results: 2000 })
+    const payload = JSON.stringify({ type: 'subscribe', ...desired, max_results: maxResults })
     if (!force && payload === sent) return
     socket.send(payload)
     sent = payload

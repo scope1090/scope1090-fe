@@ -8,6 +8,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { intersect, position, type Bounds, type Observation } from './aircraft'
 
 import type { TrackPath } from './aircraftTrack'
+import { loadMode } from './useAircraftStream'
 
 const props = defineProps<{
   observations: Map<string, Observation>
@@ -27,6 +28,14 @@ let overlay: MapLibreOverlay | undefined
 let animation = 0
 let lastDraw = 0
 let values: Observation[] = []
+let suspects: Observation[] = []
+let renderedRevision = -1
+let renderedTrackPaths: TrackPath[] | undefined
+let trackPoints: [number, number][] = []
+const frameStats = ref<{ fps: number; p95: number }>()
+let lastFrame: number | undefined
+let sampleStart: number | undefined
+let frameIntervals: number[] = []
 let dirty = true
 let moving = false
 let icons: ReturnType<typeof createIcons>
@@ -65,10 +74,39 @@ function createIcons() {
   }
 }
 
+function measureFrames(now: number) {
+  if (document.hidden || !overlay) {
+    lastFrame = undefined
+    sampleStart = undefined
+    frameIntervals = []
+    return
+  }
+  if (lastFrame !== undefined) frameIntervals.push(now - lastFrame)
+  lastFrame = now
+  sampleStart ??= now
+  if (now - sampleStart < 1000) return
+  frameIntervals.sort((a, b) => a - b)
+  frameStats.value = {
+    fps: Math.round((frameIntervals.length * 1000) / (now - sampleStart)),
+    p95: Math.round(frameIntervals[Math.ceil(frameIntervals.length * 0.95) - 1] ?? 0),
+  }
+  sampleStart = now
+  frameIntervals = []
+}
+
 function render(now: number) {
   animation = requestAnimationFrame(render)
+  if (loadMode) measureFrames(now)
   if (!overlay || (!dirty && (!moving || now - lastDraw < 32))) return
-  if (dirty) values = [...props.observations.values()]
+  if (renderedRevision !== props.revision) {
+    renderedRevision = props.revision
+    values = [...props.observations.values()]
+    suspects = values.filter(({ aircraft }) => aircraft.quality === 'SUSPECT')
+  }
+  if (renderedTrackPaths !== props.trackPaths) {
+    renderedTrackPaths = props.trackPaths
+    trackPoints = renderedTrackPaths.flatMap((path) => (path.length === 1 ? path : []))
+  }
   dirty = false
   lastDraw = now
   const displayTime = props.freezeTime ?? now
@@ -83,7 +121,7 @@ function render(now: number) {
         now - received < 10000,
     )
   const selected = props.selectedId
-  const layerData = values.map((value) => ({ ...value, coordinates: position(value, displayTime) }))
+  const getPosition = (item: Observation) => position(item, displayTime)
   overlay.setProps({
     layers: [
       new PathLayer<TrackPath>({
@@ -96,7 +134,7 @@ function render(now: number) {
       }),
       new ScatterplotLayer<[number, number]>({
         id: 'aircraft-track-point',
-        data: props.trackPaths.flatMap((path) => (path.length === 1 ? path : [])),
+        data: trackPoints,
         getPosition: (point) => point,
         getFillColor: [29, 88, 186, 225],
         getRadius: 4,
@@ -104,11 +142,11 @@ function render(now: number) {
       }),
       new IconLayer({
         id: 'aircraft',
-        data: layerData,
+        data: values,
         iconAtlas: icons.atlas,
         iconMapping: icons.mapping,
         getIcon: ({ aircraft }) => (Number.isFinite(aircraft.track_deg) ? 'plane' : 'dot'),
-        getPosition: (item) => item.coordinates,
+        getPosition,
         getAngle: ({ aircraft }) => -(aircraft.track_deg ?? 0),
         getSize: ({ aircraft }) => (aircraft.icao24 === selected ? 34 : 25),
         getColor: ({ aircraft }) => {
@@ -120,6 +158,7 @@ function render(now: number) {
                 : [4, 100, 107]
           return [...color, aircraft.stale ? 120 : 255]
         },
+        updateTriggers: { getPosition: displayTime, getColor: [selected], getSize: [selected] },
         pickable: true,
         onHover: ({ object, x, y }) => {
           hover.value = object ? { id: object.aircraft.icao24, x, y } : undefined
@@ -131,11 +170,12 @@ function render(now: number) {
       }),
       new IconLayer({
         id: 'aircraft-quality',
-        data: layerData.filter((item) => item.aircraft.quality === 'SUSPECT'),
+        data: suspects,
         iconAtlas: icons.atlas,
         iconMapping: icons.mapping,
         getIcon: () => 'dot',
-        getPosition: (item) => item.coordinates,
+        getPosition,
+        updateTriggers: { getPosition: displayTime },
         getPixelOffset: () => [9, -9],
         getSize: 13,
         getColor: [221, 108, 17, 255],
@@ -241,6 +281,9 @@ defineExpose({ reset, focusAircraft })
 <template>
   <section class="map-shell" aria-label="한국 상공 항공기 지도">
     <div ref="container" class="map" @pointerleave="hover = undefined"></div>
+    <div v-if="loadMode && frameStats" class="load-metrics">
+      브라우저 {{ frameStats.fps }} FPS · 프레임 간격 p95 {{ frameStats.p95 }} ms
+    </div>
     <div v-if="error" class="map-error" role="alert">
       {{ error }} <button @click="retry">다시 시도</button>
     </div>
@@ -264,3 +307,18 @@ defineExpose({ reset, focusAircraft })
     </div>
   </section>
 </template>
+
+<style scoped>
+.load-metrics {
+  position: absolute;
+  right: 0.65rem;
+  top: 0.65rem;
+  background: #10282e;
+  color: #fff;
+  border-radius: 6px;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+</style>

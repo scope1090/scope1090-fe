@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { loadAircraftCount, mockAircraftRows } from './mock-aircraft.mjs'
 import { mockAirportTraffic } from './mock-airport-traffic.mjs'
 import { mockEventList } from './mock-events.mjs'
 import { eventLabel, parseEvents } from '../src/flightEvents.ts'
@@ -92,4 +93,13 @@ test('airport mock limits movements to its time window and reports counts', () =
   assert.deepEqual(traffic.aircraft, [rows[0]])
   assert.deepEqual(traffic.counts, { takeoffs: 1, landings: 0 })
   assert.equal(mockAirportTraffic('TEST', 60, rows), undefined)
+})
+
+test('load mock has unique valid aircraft in the initial collection region', () => {
+  assert.equal(mockAircraftRows(false).length, 48)
+  const rows = mockAircraftRows(true)
+  assert.equal(rows.length, loadAircraftCount)
+  assert.ok(rows.length > 3000)
+  assert.equal(new Set(rows.map((a) => a.icao24)).size, rows.length)
+  assert.ok(rows.every((a) => a.lat >= 33 && a.lat <= 39 && a.lon >= 124 && a.lon <= 132))
 })
