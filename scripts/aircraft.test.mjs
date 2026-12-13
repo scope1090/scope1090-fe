@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { eventLabel, parseEvents } from '../src/flightEvents.ts'
 import { parseTrack, trackWindow } from '../src/aircraftTrack.ts'
 import { intersect, isAircraft, position } from '../src/aircraft.ts'
 
@@ -63,4 +64,11 @@ test('track conversion preserves separate segments and isolated points', () => {
       [[-180, 37]],
     ],
   })
+})
+
+test('events sort newest first and preserve an unknown type', () => {
+  const early = { event_id: 'early', type: 'TAKEOFF', icao24: '71be12', ts_event_ms: 1 }
+  const late = { ...early, event_id: 'late', type: 'FUTURE_TYPE', ts_event_ms: 2 }
+  assert.deepEqual(parseEvents({ events: [early, late] }), [late, early])
+  assert.equal(eventLabel(late.type), 'FUTURE_TYPE')
 })
