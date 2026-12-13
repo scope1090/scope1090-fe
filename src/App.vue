@@ -5,6 +5,8 @@ import AircraftSearch from './AircraftSearch.vue'
 import EventPanel from './EventPanel.vue'
 import AirportTrafficPanel from './AirportTrafficPanel.vue'
 import AiQueryPanel from './AiQueryPanel.vue'
+import AuthPreviewPanel from './AuthPreviewPanel.vue'
+import { createMockAuth, type PreviewSession } from './mockAuth'
 import type { FlightEvent } from './flightEvents'
 import { useAircraftTrack } from './useAircraftTrack'
 import { isAircraft, type Aircraft, type Bounds } from './aircraft'
@@ -13,7 +15,14 @@ import { apiBase, mockMode, useAircraftStream } from './useAircraftStream'
 const importSource = import.meta.env.VITE_DATA_SOURCE
 const map = ref<InstanceType<typeof MapView>>()
 const altitude = ref(0)
-type Panel = 'events' | 'traffic' | 'ai'
+type Panel = 'events' | 'traffic' | 'ai' | 'auth'
+const auth =
+  import.meta.env.DEV && mockMode && new URLSearchParams(location.search).get('auth') === 'mock'
+    ? createMockAuth()
+    : undefined
+const session = ref<PreviewSession>()
+const continueToAi = ref(false)
+const sessionExpired = ref(false)
 const panel = ref<Panel>()
 const now = ref(Date.now())
 const detail = ref<Aircraft>()
@@ -69,7 +78,52 @@ function showEvent(event: FlightEvent) {
   showAircraft(event.icao24)
 }
 
+function closeAuth() {
+  continueToAi.value = false
+  panel.value = undefined
+}
+
+function updateSession(value?: PreviewSession) {
+  session.value = value
+  if (!value) return
+  sessionExpired.value = false
+  if (continueToAi.value) {
+    continueToAi.value = false
+    panel.value = 'ai'
+  }
+}
+
+function openAi() {
+  if (auth && !auth.current()) {
+    sessionExpired.value = Boolean(session.value) || sessionExpired.value
+    session.value = undefined
+    continueToAi.value = true
+    panel.value = 'auth'
+    select()
+    return
+  }
+  togglePanel('ai')
+}
+
+watch(session, (value, _, cleanup) => {
+  if (!value) return
+  const timer = window.setTimeout(
+    () => {
+      if (auth?.current()) return
+      session.value = undefined
+      sessionExpired.value = true
+      if (panel.value === 'ai') {
+        continueToAi.value = true
+        panel.value = 'auth'
+      }
+    },
+    Math.max(0, value.expiresAt - Date.now()),
+  )
+  cleanup(() => window.clearTimeout(timer))
+})
+
 function togglePanel(next: Panel) {
+  continueToAi.value = false
   panel.value = panel.value === next ? undefined : next
   if (panel.value) select()
 }
@@ -161,9 +215,18 @@ onUnmounted(() => window.clearInterval(timer))
           type="button"
           class="reset"
           :aria-pressed="panel === 'ai'"
-          @click="togglePanel('ai')"
+          @click="openAi"
         >
           AI 질의
+        </button>
+        <button
+          v-if="auth"
+          type="button"
+          class="reset"
+          :aria-pressed="panel === 'auth'"
+          @click="togglePanel('auth')"
+        >
+          {{ session ? '모의 계정' : '테스트 로그인' }}
         </button>
         <label class="altitude">
           <span>최저 고도</span>
@@ -201,6 +264,15 @@ onUnmounted(() => window.clearInterval(timer))
         v-else-if="panel === 'traffic'"
         @select="focusAircraft"
         @close="panel = undefined"
+      />
+      <AuthPreviewPanel
+        v-else-if="panel === 'auth' && auth"
+        :auth="auth"
+        :session="session"
+        :required="continueToAi"
+        :expired="sessionExpired"
+        @session="updateSession"
+        @close="closeAuth"
       />
       <AiQueryPanel v-else-if="panel === 'ai'" @close="panel = undefined" />
       <aside v-else-if="selectedId" class="details" aria-label="항공기 상세">
