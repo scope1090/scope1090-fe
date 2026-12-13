@@ -79,6 +79,14 @@ const server = http.createServer((req, res) => {
       aircraft: data,
     })
   }
+  if (url.pathname === '/api/v1/aircraft/search') {
+    const q = (url.searchParams.get('q') || '').trim().toLowerCase()
+    if (q.length < 2 || q.length > 8) return failure(400, 'INVALID_PARAMETER')
+    const matches = aircraft().filter(
+      (a) => a.icao24.startsWith(q) || a.callsign?.toLowerCase().startsWith(q),
+    )
+    return response(res, 200, { aircraft: matches.slice(0, 20) })
+  }
   const item = aircraft().find((a) => url.pathname === '/api/v1/aircraft/' + a.icao24)
   if (item) return response(res, 200, item)
   return failure(404, 'NOT_FOUND')

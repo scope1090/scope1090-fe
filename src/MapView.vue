@@ -145,6 +145,10 @@ function reportBounds() {
   )
 }
 
+function focusAircraft(lon: number, lat: number) {
+  if (map) map.easeTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 8) })
+}
+
 function reset() {
   map?.easeTo({ center, zoom: 6, bearing: 0, pitch: 0 })
 }
@@ -212,7 +216,7 @@ onUnmounted(() => {
   cancelAnimationFrame(animation)
   map?.remove()
 })
-defineExpose({ reset })
+defineExpose({ reset, focusAircraft })
 </script>
 
 <template>

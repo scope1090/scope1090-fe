@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import MapView from './MapView.vue'
+import AircraftSearch from './AircraftSearch.vue'
 import { isAircraft, type Aircraft, type Bounds } from './aircraft'
 import { apiBase, mockMode, useAircraftStream } from './useAircraftStream'
 
@@ -34,6 +35,11 @@ let timer: number
 function updateViewport(bounds: Bounds | null) {
   viewport = bounds
   setViewport(bounds, altitude.value)
+}
+
+function focusAircraft(aircraft: { icao24: string; lat: number; lon: number }) {
+  map.value?.focusAircraft(aircraft.lon, aircraft.lat)
+  select(aircraft.icao24)
 }
 
 watch(altitude, () => setViewport(viewport, altitude.value))
@@ -96,6 +102,7 @@ onUnmounted(() => window.clearInterval(timer))
         <h1>scope1090</h1>
       </div>
       <div class="header-controls">
+        <AircraftSearch @select="focusAircraft" />
         <label class="altitude">
           <span>최저 고도</span>
           <input
