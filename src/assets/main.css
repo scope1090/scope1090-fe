@@ -1,35 +1,216 @@
-@import './base.css';
-
-#app {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem;
-  font-weight: normal;
+* {
+  box-sizing: border-box;
 }
-
-a,
-.green {
-  text-decoration: none;
-  color: hsla(160, 100%, 37%, 1);
-  transition: 0.4s;
-  padding: 3px;
+:root {
+  font-family: Inter, 'Malgun Gothic', system-ui, sans-serif;
+  color: #14262e;
+  background: #f5f8f7;
+  font-synthesis: none;
 }
-
-@media (hover: hover) {
-  a:hover {
-    background-color: hsla(160, 100%, 37%, 0.2);
+body {
+  margin: 0;
+}
+button,
+input {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid #137a7c;
+  outline-offset: 3px;
+}
+.workspace {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100dvh;
+}
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.65rem 1.1rem;
+  background: #10282e;
+  color: #f7ffff;
+}
+.identity,
+.header-controls,
+.altitude {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  background: #a9e7d9;
+  color: #10282e;
+  border-radius: 7px;
+  font-size: 1.4rem;
+}
+h1 {
+  font-size: 1.25rem;
+  margin: 0;
+  letter-spacing: -0.04em;
+}
+.altitude {
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.altitude input {
+  width: clamp(65px, 13vw, 180px);
+  accent-color: #a9e7d9;
+}
+.altitude output {
+  min-width: 4.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.reset,
+.map-error button {
+  border: 1px solid #8fb7b2;
+  border-radius: 6px;
+  padding: 0.45rem 0.65rem;
+  background: transparent;
+  color: inherit;
+  white-space: nowrap;
+}
+.body {
+  display: flex;
+  min-height: 0;
+  position: relative;
+}
+.map-shell {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  background: #dcebe9;
+}
+.map {
+  position: absolute;
+  inset: 0;
+}
+.map-error {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: white;
+  box-shadow: 0 2px 12px #10282e18;
+}
+.tooltip {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(12px, calc(-100% - 8px));
+  max-width: 200px;
+  padding: 0.45rem 0.65rem;
+  border-radius: 6px;
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.75rem;
+  background: #10282e;
+  color: white;
+  z-index: 1;
+}
+.details {
+  width: min(330px, 85vw);
+  overflow-y: auto;
+  background: #f9fbfa;
+  border-left: 1px solid #dce7e4;
+  padding: 1.1rem;
+}
+.details-heading,
+.details dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: center;
+}
+.details-heading p {
+  color: #516a69;
+  font-size: 0.76rem;
+  margin: 0 0 0.2rem;
+}
+.details h2 {
+  margin: 0;
+  font-size: 1.45rem;
+}
+.close {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  font-size: 1.5rem;
+  padding: 0 0.4rem;
+}
+.details dl {
+  margin: 1rem 0 0;
+}
+.details dl div {
+  padding: 0.65rem 0;
+  border-bottom: 1px solid #dce7e4;
+  font-size: 0.86rem;
+}
+dt {
+  color: #516a69;
+}
+dd {
+  margin: 0;
+  text-align: right;
+}
+.notice {
+  font-size: 0.82rem;
+  color: #694c22;
+}
+.statusbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 1rem;
+  padding: 0.48rem 1rem;
+  background: #f9fbfa;
+  border-top: 1px solid #dce7e4;
+  font-size: 0.76rem;
+}
+.connection {
+  font-weight: 700;
+}
+.connection::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #b77828;
+  margin-right: 0.35rem;
+}
+.connection.live::before {
+  background: #087d65;
+}
+.warning {
+  color: #8a4707;
+}
+.source {
+  margin-left: auto;
+}
+@media (max-width: 650px) {
+  .header {
+    padding: 0.5rem;
+    flex-wrap: wrap;
   }
-}
-
-@media (min-width: 1024px) {
-  body {
-    display: flex;
-    place-items: center;
+  .header-controls {
+    gap: 0.4rem;
   }
-
-  #app {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    padding: 0 2rem;
+  .details {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 2;
   }
 }
