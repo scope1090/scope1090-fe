@@ -1,0 +1,74 @@
+export const aiQuestionLimit = 500
+export const aiQueryTimeoutMs = 30_000
+
+export interface AiQueryResult {
+  claims: string[]
+  confidenceNote?: string
+  factsAsOf?: number
+}
+
+export type AiQueryOutcome =
+  | { kind: 'ready'; result: AiQueryResult }
+  | { kind: 'limited' | 'unavailable' | 'timeout' | 'cancelled' | 'invalid' | 'error' }
+
+export function parseAiQuery(value: unknown): AiQueryResult {
+  if (!value || typeof value !== 'object') throw new Error('Invalid AI query result')
+  const data = value as {
+    claims?: unknown
+    confidence_note?: unknown
+    facts_as_of_stream_ms?: unknown
+  }
+  if (
+    !Array.isArray(data.claims) ||
+    !data.claims.every((claim) => typeof claim === 'string' && claim.trim())
+  )
+    throw new Error('Invalid claims')
+  const timestamp = data.facts_as_of_stream_ms
+  if (
+    timestamp != null &&
+    (typeof timestamp !== 'number' ||
+      !Number.isSafeInteger(timestamp) ||
+      timestamp < 0 ||
+      timestamp > 8.64e15)
+  )
+    throw new Error('Invalid stream time')
+  if (data.confidence_note != null && typeof data.confidence_note !== 'string')
+    throw new Error('Invalid confidence note')
+  return {
+    claims: data.claims,
+    confidenceNote: data.confidence_note?.trim() || undefined,
+    factsAsOf: timestamp ?? undefined,
+  }
+}
+
+export async function requestAiQuery(
+  endpoint: string,
+  question: string,
+  cancellation: AbortSignal,
+  timeoutMs = aiQueryTimeoutMs,
+): Promise<AiQueryOutcome> {
+  const text = question.trim()
+  if (!text || text.length > aiQuestionLimit) return { kind: 'invalid' }
+  const deadline = AbortSignal.timeout(timeoutMs)
+  const signal = AbortSignal.any([cancellation, deadline])
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: text }),
+      signal,
+    })
+    signal.throwIfAborted()
+    if (response.status === 429) return { kind: 'limited' }
+    if (response.status === 503) return { kind: 'unavailable' }
+    if (response.status === 400) return { kind: 'invalid' }
+    if (!response.ok) return { kind: 'error' }
+    const result = parseAiQuery(await response.json())
+    signal.throwIfAborted()
+    return { kind: 'ready', result }
+  } catch {
+    if (cancellation.aborted) return { kind: 'cancelled' }
+    if (deadline.aborted) return { kind: 'timeout' }
+    return { kind: 'error' }
+  }
+}

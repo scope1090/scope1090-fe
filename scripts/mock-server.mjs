@@ -1,4 +1,5 @@
 import http from 'node:http'
+import { handleMockAgent } from './mock-agent.mjs'
 import { mockAircraftRows } from './mock-aircraft.mjs'
 import { mockEventList } from './mock-events.mjs'
 import { mockAirportTraffic } from './mock-airport-traffic.mjs'
@@ -53,6 +54,10 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1')
   const failure = (status, code) => response(res, status, { error: { code, message: code } })
   if (scenario === 'not-ready' && Date.now() - started < 8000) return failure(503, 'NOT_READY')
+  if (url.pathname === '/api/v1/agent/query') {
+    void handleMockAgent(req, res, rows.length, scenario, response)
+    return
+  }
   if (url.pathname === '/api/v1/events') {
     const events = mockEventList(url.searchParams, aircraft())
     if (!events) return failure(400, 'INVALID_PARAMETER')

@@ -1,0 +1,147 @@
+<script setup lang="ts">
+import { onUnmounted, ref, shallowRef } from 'vue'
+import { aiQuestionLimit, requestAiQuery, type AiQueryOutcome } from './aiQuery'
+import { eventTime } from './flightEvents'
+import { apiBase } from './useAircraftStream'
+
+const emit = defineEmits<{ close: [] }>()
+const example = '현재 추적 중인 항공기는 몇 대야?'
+const question = ref('')
+const submitted = ref('')
+const pending = ref(false)
+const outcome = shallowRef<AiQueryOutcome>()
+let active: AbortController | undefined
+const errorMessages = {
+  limited: '요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.',
+  unavailable: 'AI 질의 서버가 준비 중입니다.',
+  timeout: '30초 안에 응답을 받지 못했습니다. 다시 시도할 수 있습니다.',
+  cancelled: '질의를 취소했습니다.',
+  invalid: '질문을 입력하거나 500자 이내로 줄여 주세요.',
+  error: '질의 응답을 불러오지 못했습니다.',
+}
+
+async function ask() {
+  if (pending.value || !question.value.trim()) return
+  const controller = new AbortController()
+  active = controller
+  submitted.value = question.value.trim()
+  pending.value = true
+  outcome.value = undefined
+  const response = await requestAiQuery(
+    apiBase + '/agent/query',
+    submitted.value,
+    controller.signal,
+  )
+  if (active !== controller) return
+  outcome.value = response
+  pending.value = false
+  active = undefined
+}
+
+function cancel() {
+  active?.abort()
+}
+
+onUnmounted(() => {
+  const request = active
+  active = undefined
+  request?.abort()
+})
+</script>
+
+<template>
+  <aside class="details" aria-label="AI 항공 데이터 질의">
+    <div class="details-heading">
+      <div>
+        <p>모의 데이터</p>
+        <h2>AI 질의</h2>
+      </div>
+      <button type="button" class="close" aria-label="AI 질의 닫기" @click="emit('close')">
+        ×
+      </button>
+    </div>
+    <form class="aviation-filters query-form" @submit.prevent="ask">
+      <label
+        >항공 데이터 질문
+        <textarea
+          v-model="question"
+          :maxlength="aiQuestionLimit"
+          rows="3"
+          placeholder="현재 추적 중인 항공기는 몇 대야?"
+        />
+      </label>
+      <button type="button" :disabled="pending" @click="question = example">예시 질문 사용</button>
+      <button type="submit" :disabled="pending || !question.trim()">질문하기</button>
+    </form>
+    <section v-if="submitted" class="query-result" :aria-busy="pending">
+      <p class="submitted-question">{{ submitted }}</p>
+      <template v-if="pending">
+        <p class="notice" role="status">응답을 기다리는 중입니다.</p>
+        <button type="button" @click="cancel">요청 취소</button>
+      </template>
+      <template v-else-if="outcome?.kind === 'ready'">
+        <p v-if="outcome.result.factsAsOf !== undefined" class="query-time">
+          데이터 기준 {{ eventTime(outcome.result.factsAsOf) }}
+        </p>
+        <h3>확인된 사실</h3>
+        <ul v-if="outcome.result.claims.length">
+          <li v-for="(claim, index) in outcome.result.claims" :key="index">{{ claim }}</li>
+        </ul>
+        <p v-else class="notice" role="status">이 질문에서 확인된 사실이 없습니다.</p>
+        <template v-if="outcome.result.confidenceNote">
+          <h3>AI 추정 및 한계</h3>
+          <p class="query-confidence">{{ outcome.result.confidenceNote }}</p>
+        </template>
+      </template>
+      <p v-else-if="outcome" class="notice" role="status">{{ errorMessages[outcome.kind] }}</p>
+    </section>
+  </aside>
+</template>
+
+<style scoped>
+.query-form {
+  grid-template-columns: 1fr 1fr;
+}
+.query-form label {
+  grid-column: 1 / -1;
+}
+.query-form textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 5rem;
+  padding: 0.5rem;
+  border: 1px solid #8fb7b2;
+  border-radius: 5px;
+  color: #14262e;
+  background: #f9fbfa;
+  font: inherit;
+}
+.query-result {
+  border-top: 1px solid #dce7e4;
+  padding-top: 0.75rem;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.query-result h3 {
+  margin: 1rem 0 0.4rem;
+  font-size: 0.9rem;
+}
+.query-result ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.submitted-question {
+  font-weight: 600;
+  margin: 0 0 0.55rem;
+}
+.query-time {
+  color: #516a69;
+  font-size: 0.75rem;
+}
+.query-confidence {
+  margin: 0;
+  padding: 0.65rem;
+  border-left: 3px solid #b77828;
+  background: #fff6e5;
+}
+</style>
