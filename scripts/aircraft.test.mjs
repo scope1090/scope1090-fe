@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { Readable } from 'node:stream'
+import { handleMockAgent } from './mock-agent.mjs'
 import { loadAircraftCount, mockAircraftRows } from './mock-aircraft.mjs'
 import { mockAirportTraffic } from './mock-airport-traffic.mjs'
 import { mockEventList } from './mock-events.mjs'
@@ -102,4 +104,25 @@ test('load mock has unique valid aircraft in the initial collection region', () 
   assert.ok(rows.length > 3000)
   assert.equal(new Set(rows.map((a) => a.icao24)).size, rows.length)
   assert.ok(rows.every((a) => a.lat >= 33 && a.lat <= 39 && a.lon >= 124 && a.lon <= 132))
+})
+
+async function mockQuestion(question, scenario) {
+  const req = Readable.from([Buffer.from(JSON.stringify({ question }))])
+  req.method = 'POST'
+  return new Promise((resolve) => {
+    void handleMockAgent(req, {}, 48, scenario, (_, status, body) => resolve({ status, body }))
+  })
+}
+
+test('agent mock grounds known counts and leaves unsupported questions unverified', async () => {
+  const supported = await mockQuestion('현재 추적 중인 항공기는 몇 대야?')
+  assert.equal(supported.status, 200)
+  assert.match(supported.body.claims[0], /48대/)
+  assert.ok(supported.body.facts_as_of_stream_ms)
+  const unsupported = await mockQuestion('내일 결항하나요?')
+  assert.deepEqual(unsupported.body.claims, [])
+  assert.equal(unsupported.body.facts_as_of_stream_ms, undefined)
+  assert.equal((await mockQuestion(' ')).status, 400)
+  assert.equal((await mockQuestion('현재 항공기는 몇 대?', 'agent-rate-limit')).status, 429)
+  assert.equal((await mockQuestion('현재 항공기는 몇 대?', 'agent-not-ready')).status, 503)
 })
