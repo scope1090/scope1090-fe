@@ -1,47 +1,228 @@
 <script setup lang="ts">
-import HelloWorld from './components/HelloWorld.vue'
-import TheWelcome from './components/TheWelcome.vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import MapView from './MapView.vue'
+import AircraftSearch from './AircraftSearch.vue'
+import { useAircraftTrack } from './useAircraftTrack'
+import { isAircraft, type Aircraft, type Bounds } from './aircraft'
+import { apiBase, mockMode, useAircraftStream } from './useAircraftStream'
+
+const importSource = import.meta.env.VITE_DATA_SOURCE
+const map = ref<InstanceType<typeof MapView>>()
+const altitude = ref(0)
+const now = ref(Date.now())
+const detail = ref<Aircraft>()
+const detailState = ref('')
+const {
+  observations,
+  revision,
+  status,
+  streamTime,
+  lastReceived,
+  truncated,
+  selected,
+  selectedId,
+  freezeTime,
+  setViewport,
+  select,
+} = useAircraftStream()
+const {
+  hours: trackHours,
+  paths: trackPaths,
+  simplified: trackSimplified,
+  state: trackState,
+  refresh: refreshTrack,
+} = useAircraftTrack(selectedId, streamTime)
+const count = computed(() => {
+  void revision.value
+  return observations.size
+})
+const current = computed(() => selected.value?.aircraft ?? detail.value)
+let viewport: Bounds | null = null
+let timer: number
+
+function updateViewport(bounds: Bounds | null) {
+  viewport = bounds
+  setViewport(bounds, altitude.value)
+}
+
+function focusAircraft(aircraft: { icao24: string; lat: number; lon: number }) {
+  map.value?.focusAircraft(aircraft.lon, aircraft.lat)
+  select(aircraft.icao24)
+}
+
+watch(altitude, () => setViewport(viewport, altitude.value))
+watch(selectedId, async (id, _, cleanup) => {
+  detail.value = selected.value?.aircraft
+  detailState.value = ''
+  if (!id) return
+  const controller = new AbortController()
+  cleanup(() => controller.abort())
+  detailState.value = '현재 상태 확인 중'
+  try {
+    const response = await fetch(apiBase + '/aircraft/' + encodeURIComponent(id), {
+      signal: controller.signal,
+    })
+    if (controller.signal.aborted) return
+    if (!response.ok) {
+      detailState.value =
+        response.status === 404
+          ? '현재 추적 정보 없음'
+          : response.status === 503
+            ? '서버 준비 중'
+            : '상세 정보를 불러오지 못했습니다.'
+      return
+    }
+    const aircraft: unknown = await response.json()
+    if (!isAircraft(aircraft) || aircraft.icao24 !== id) throw new Error('Invalid aircraft')
+    if (controller.signal.aborted) return
+    detail.value = aircraft
+    detailState.value = ''
+  } catch {
+    if (!controller.signal.aborted) detailState.value = '상세 정보를 불러오지 못했습니다.'
+  }
+})
+
+const clock = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+})
+const number = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
+function measure(value: number | undefined, unit: string) {
+  return value == null ? '—' : number.format(value) + ' ' + unit
+}
+
+onMounted(() => {
+  timer = window.setInterval(() => {
+    now.value = Date.now()
+  }, 1000)
+})
+onUnmounted(() => window.clearInterval(timer))
 </script>
 
 <template>
-  <header>
-    <img alt="Vue logo" class="logo" src="./assets/logo.svg" width="125" height="125" />
-
-    <div class="wrapper">
-      <HelloWorld msg="You did it!" />
+  <main class="workspace">
+    <header class="header">
+      <div class="identity">
+        <span class="brand-mark" aria-hidden="true">↗</span>
+        <h1>scope1090</h1>
+      </div>
+      <div class="header-controls">
+        <AircraftSearch @select="focusAircraft" />
+        <label class="altitude">
+          <span>최저 고도</span>
+          <input
+            v-model.number="altitude"
+            type="range"
+            min="0"
+            max="40000"
+            step="1000"
+            :aria-valuetext="altitude ? measure(altitude, 'ft') : '전체'"
+          />
+          <output>{{ altitude ? measure(altitude, 'ft') : '전체' }}</output>
+        </label>
+        <button class="reset" @click="map?.reset()">초기 위치</button>
+      </div>
+    </header>
+    <div class="body">
+      <MapView
+        ref="map"
+        :observations="observations"
+        :revision="revision"
+        :selected-id="selectedId"
+        :freeze-time="freezeTime"
+        :track-paths="trackPaths"
+        @viewport="updateViewport"
+        @select="select"
+      />
+      <aside v-if="selectedId" class="details" aria-label="항공기 상세">
+        <div class="details-heading">
+          <div>
+            <p>항공기 상세</p>
+            <h2>{{ current?.callsign || selectedId.toUpperCase() }}</h2>
+          </div>
+          <button aria-label="상세 닫기" class="close" @click="select()">×</button>
+        </div>
+        <p v-if="detailState" class="notice" role="status">{{ detailState }}</p>
+        <p v-else-if="!selected && detail" class="notice">
+          현재 지도 구독 범위에서 표시되지 않습니다.
+        </p>
+        <dl v-if="current">
+          <div>
+            <dt>ICAO24</dt>
+            <dd>{{ selectedId.toUpperCase() }}</dd>
+          </div>
+          <div>
+            <dt>
+              고도{{
+                current?.alt_baro_ft == null && current?.alt_geom_ft != null ? ' (GNSS)' : ''
+              }}
+            </dt>
+            <dd>{{ measure(current?.alt_baro_ft ?? current?.alt_geom_ft, 'ft') }}</dd>
+          </div>
+          <div>
+            <dt>지상 속도</dt>
+            <dd>{{ measure(current?.gs_kt, 'kt') }}</dd>
+          </div>
+          <div>
+            <dt>수직 속도</dt>
+            <dd>{{ measure(current?.vrate_fpm, 'fpm') }}</dd>
+          </div>
+          <div>
+            <dt>침로</dt>
+            <dd>{{ measure(current?.track_deg, '°') }}</dd>
+          </div>
+          <div>
+            <dt>비행 상태</dt>
+            <dd>{{ current?.phase ?? '—' }}</dd>
+          </div>
+          <div>
+            <dt>데이터 경과</dt>
+            <dd>{{ measure(current?.age_sec, '초') }}</dd>
+          </div>
+          <div>
+            <dt>품질</dt>
+            <dd>
+              {{
+                current?.quality === 'SUSPECT' ? '주의' : current?.quality === 'OK' ? '정상' : '—'
+              }}
+            </dd>
+          </div>
+        </dl>
+        <section class="track-controls" aria-label="과거 항적">
+          <h3>과거 항적</h3>
+          <label
+            >조회 범위
+            <select v-model.number="trackHours">
+              <option :value="1">최근 1시간</option>
+              <option :value="3">최근 3시간</option>
+              <option :value="6">최근 6시간</option>
+              <option :value="12">최근 12시간</option>
+              <option :value="24">최근 24시간</option>
+            </select>
+          </label>
+          <button type="button" @click="refreshTrack">다시 조회</button>
+          <p v-if="trackState" class="notice" role="status">{{ trackState }}</p>
+          <p v-else-if="trackSimplified" class="notice">항적 간소화 적용</p>
+        </section>
+      </aside>
     </div>
-  </header>
-
-  <main>
-    <TheWelcome />
+    <footer class="statusbar">
+      <span class="connection" :class="{ live: status === '실시간' }" role="status">{{
+        status
+      }}</span>
+      <span>표시 {{ number.format(count) }}대</span>
+      <span v-if="truncated" class="warning">표시 상한 도달</span>
+      <span v-if="freezeTime !== undefined">이전 데이터</span>
+      <span v-if="lastReceived !== undefined"
+        >마지막 수신 {{ Math.max(0, Math.floor((now - lastReceived) / 1000)) }}초 전</span
+      >
+      <span v-if="streamTime !== undefined">데이터 기준 {{ clock.format(streamTime) }} KST</span>
+      <span class="source"
+        >출처 · {{ mockMode ? '모의 데이터' : String(importSource || 'scope1090 ADS-B') }}</span
+      >
+    </footer>
   </main>
 </template>
-
-<style scoped>
-header {
-  line-height: 1.5;
-}
-
-.logo {
-  display: block;
-  margin: 0 auto 2rem;
-}
-
-@media (min-width: 1024px) {
-  header {
-    display: flex;
-    place-items: center;
-    padding-right: calc(var(--section-gap) / 2);
-  }
-
-  .logo {
-    margin: 0 2rem 0 0;
-  }
-
-  header .wrapper {
-    display: flex;
-    place-items: flex-start;
-    flex-wrap: wrap;
-  }
-}
-</style>
