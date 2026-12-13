@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import MapView from './MapView.vue'
 import AircraftSearch from './AircraftSearch.vue'
 import EventPanel from './EventPanel.vue'
+import AirportTrafficPanel from './AirportTrafficPanel.vue'
 import type { FlightEvent } from './flightEvents'
 import { useAircraftTrack } from './useAircraftTrack'
 import { isAircraft, type Aircraft, type Bounds } from './aircraft'
@@ -11,7 +12,8 @@ import { apiBase, mockMode, useAircraftStream } from './useAircraftStream'
 const importSource = import.meta.env.VITE_DATA_SOURCE
 const map = ref<InstanceType<typeof MapView>>()
 const altitude = ref(0)
-const panel = ref<'events'>()
+type Panel = 'events' | 'traffic'
+const panel = ref<Panel>()
 const now = ref(Date.now())
 const detail = ref<Aircraft>()
 const detailState = ref('')
@@ -66,8 +68,8 @@ function showEvent(event: FlightEvent) {
   showAircraft(event.icao24)
 }
 
-function toggleEvents() {
-  panel.value = panel.value === 'events' ? undefined : 'events'
+function togglePanel(next: Panel) {
+  panel.value = panel.value === next ? undefined : next
   if (panel.value) select()
 }
 
@@ -141,9 +143,17 @@ onUnmounted(() => window.clearInterval(timer))
           type="button"
           class="reset"
           :aria-pressed="panel === 'events'"
-          @click="toggleEvents"
+          @click="togglePanel('events')"
         >
           이벤트
+        </button>
+        <button
+          type="button"
+          class="reset"
+          :aria-pressed="panel === 'traffic'"
+          @click="togglePanel('traffic')"
+        >
+          공항 통행량
         </button>
         <label class="altitude">
           <span>최저 고도</span>
@@ -175,6 +185,11 @@ onUnmounted(() => window.clearInterval(timer))
         v-if="panel === 'events'"
         :stream-time="streamTime"
         @select="showEvent"
+        @close="panel = undefined"
+      />
+      <AirportTrafficPanel
+        v-else-if="panel === 'traffic'"
+        @select="focusAircraft"
         @close="panel = undefined"
       />
       <aside v-else-if="selectedId" class="details" aria-label="항공기 상세">

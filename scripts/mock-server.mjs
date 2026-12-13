@@ -1,5 +1,6 @@
 import http from 'node:http'
 import { mockEventList } from './mock-events.mjs'
+import { mockAirportTraffic } from './mock-airport-traffic.mjs'
 import { WebSocketServer, WebSocket } from 'ws'
 
 const scenario = process.env.SCOPE_MOCK_SCENARIO
@@ -66,6 +67,15 @@ const server = http.createServer((req, res) => {
     const events = mockEventList(url.searchParams, aircraft())
     if (!events) return failure(400, 'INVALID_PARAMETER')
     return response(res, 200, { events })
+  }
+  const airport = /^\/api\/v1\/airports\/([A-Z]{4})\/traffic$/.exec(url.pathname)
+  if (airport) {
+    const minutes = Number(url.searchParams.get('window_min') ?? 60)
+    if (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > 1440)
+      return failure(400, 'INVALID_PARAMETER')
+    const traffic = mockAirportTraffic(airport[1], minutes, aircraft())
+    if (!traffic) return failure(404, 'NOT_FOUND')
+    return response(res, 200, traffic)
   }
   if (url.pathname === '/api/v1/status')
     return response(res, 200, { ready: true, stream_now_ms: Date.now(), count: rows.length })

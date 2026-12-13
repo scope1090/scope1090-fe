@@ -204,6 +204,7 @@ dd {
     flex-wrap: wrap;
   }
   .header-controls {
+    flex-wrap: wrap;
     gap: 0.4rem;
   }
   .details {
