@@ -2,6 +2,9 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import MapView from './MapView.vue'
 import AircraftSearch from './AircraftSearch.vue'
+import EventPanel from './EventPanel.vue'
+import AirportTrafficPanel from './AirportTrafficPanel.vue'
+import type { FlightEvent } from './flightEvents'
 import { useAircraftTrack } from './useAircraftTrack'
 import { isAircraft, type Aircraft, type Bounds } from './aircraft'
 import { apiBase, mockMode, useAircraftStream } from './useAircraftStream'
@@ -9,6 +12,8 @@ import { apiBase, mockMode, useAircraftStream } from './useAircraftStream'
 const importSource = import.meta.env.VITE_DATA_SOURCE
 const map = ref<InstanceType<typeof MapView>>()
 const altitude = ref(0)
+type Panel = 'events' | 'traffic'
+const panel = ref<Panel>()
 const now = ref(Date.now())
 const detail = ref<Aircraft>()
 const detailState = ref('')
@@ -45,9 +50,32 @@ function updateViewport(bounds: Bounds | null) {
   setViewport(bounds, altitude.value)
 }
 
+function showAircraft(id: string) {
+  panel.value = undefined
+  select(id)
+}
+
+function showEvent(event: FlightEvent) {
+  const { lat, lon } = event
+  if (
+    typeof lat === 'number' &&
+    Math.abs(lat) <= 90 &&
+    typeof lon === 'number' &&
+    Math.abs(lon) <= 180
+  ) {
+    map.value?.focusAircraft(lon, lat)
+  }
+  showAircraft(event.icao24)
+}
+
+function togglePanel(next: Panel) {
+  panel.value = panel.value === next ? undefined : next
+  if (panel.value) select()
+}
+
 function focusAircraft(aircraft: { icao24: string; lat: number; lon: number }) {
   map.value?.focusAircraft(aircraft.lon, aircraft.lat)
-  select(aircraft.icao24)
+  showAircraft(aircraft.icao24)
 }
 
 watch(altitude, () => setViewport(viewport, altitude.value))
@@ -111,6 +139,22 @@ onUnmounted(() => window.clearInterval(timer))
       </div>
       <div class="header-controls">
         <AircraftSearch @select="focusAircraft" />
+        <button
+          type="button"
+          class="reset"
+          :aria-pressed="panel === 'events'"
+          @click="togglePanel('events')"
+        >
+          이벤트
+        </button>
+        <button
+          type="button"
+          class="reset"
+          :aria-pressed="panel === 'traffic'"
+          @click="togglePanel('traffic')"
+        >
+          공항 통행량
+        </button>
         <label class="altitude">
           <span>최저 고도</span>
           <input
@@ -135,9 +179,20 @@ onUnmounted(() => window.clearInterval(timer))
         :freeze-time="freezeTime"
         :track-paths="trackPaths"
         @viewport="updateViewport"
-        @select="select"
+        @select="showAircraft"
       />
-      <aside v-if="selectedId" class="details" aria-label="항공기 상세">
+      <EventPanel
+        v-if="panel === 'events'"
+        :stream-time="streamTime"
+        @select="showEvent"
+        @close="panel = undefined"
+      />
+      <AirportTrafficPanel
+        v-else-if="panel === 'traffic'"
+        @select="focusAircraft"
+        @close="panel = undefined"
+      />
+      <aside v-else-if="selectedId" class="details" aria-label="항공기 상세">
         <div class="details-heading">
           <div>
             <p>항공기 상세</p>

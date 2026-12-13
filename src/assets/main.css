@@ -204,6 +204,7 @@ dd {
     flex-wrap: wrap;
   }
   .header-controls {
+    flex-wrap: wrap;
     gap: 0.4rem;
   }
   .details {
@@ -237,4 +238,69 @@ dd {
   background: #f9fbfa;
   color: inherit;
   font: inherit;
+}
+
+.reset[aria-pressed='true'] {
+  background: #a9e7d9;
+  color: #10282e;
+}
+.aviation-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.6rem;
+  margin: 1rem 0;
+}
+.aviation-filters label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  color: #516a69;
+}
+.aviation-filters input,
+.aviation-filters select,
+.aviation-filters button {
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid #8fb7b2;
+  border-radius: 5px;
+  color: #14262e;
+  background: #f9fbfa;
+  font: inherit;
+}
+.aviation-filters button {
+  width: auto;
+  justify-self: start;
+  font-size: 0.8rem;
+}
+.aviation-rows {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0;
+  display: grid;
+  gap: 0.55rem;
+}
+.aviation-rows li {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.65rem;
+  border: 1px solid #dce7e4;
+  border-radius: 6px;
+  font-size: 0.82rem;
+}
+.aviation-rows button {
+  justify-self: start;
+  color: #075f69;
+  text-decoration: underline;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.aviation-rows small {
+  color: #516a69;
+}
+.aviation-rows pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0.35rem 0 0;
 }
