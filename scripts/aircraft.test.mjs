@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { parseTrack, trackWindow } from '../src/aircraftTrack.ts'
 import { intersect, isAircraft, position } from '../src/aircraft.ts'
 
 test('viewport clips to collection bounds and excludes disjoint areas', () => {
@@ -30,4 +31,36 @@ test('northbound positions extrapolate at most ten seconds', () => {
     position({ ...observation, aircraft: { ...observation.aircraft, stale: true } }, 11000),
     [126, 37],
   )
+})
+
+test('track range caps requests at 24 hours', () => {
+  assert.equal(trackWindow(100_000_000, 25), null)
+  assert.deepEqual(trackWindow(100_000_000, 24), { from: 13_600_000, to: 100_000_000 })
+})
+
+test('track conversion preserves separate segments and isolated points', () => {
+  const track = parseTrack(
+    {
+      icao24: '71be12',
+      simplified: true,
+      segments: [
+        [
+          { lat: 38, lon: 179 },
+          { lat: 37, lon: 180 },
+        ],
+        [{ lat: 37, lon: -180 }],
+      ],
+    },
+    '71be12',
+  )
+  assert.deepEqual(track, {
+    simplified: true,
+    paths: [
+      [
+        [179, 38],
+        [180, 37],
+      ],
+      [[-180, 37]],
+    ],
+  })
 })

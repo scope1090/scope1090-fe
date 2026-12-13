@@ -214,3 +214,27 @@ dd {
     z-index: 2;
   }
 }
+
+.track-controls {
+  margin-top: 1.2rem;
+  font-size: 0.82rem;
+}
+.track-controls h3 {
+  margin: 0 0 0.6rem;
+  font-size: 0.95rem;
+}
+.track-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.track-controls select,
+.track-controls button {
+  min-height: 2rem;
+  margin-left: 0.25rem;
+  border: 1px solid #8fb7b2;
+  border-radius: 5px;
+  background: #f9fbfa;
+  color: inherit;
+  font: inherit;
+}

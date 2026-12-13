@@ -3,15 +3,18 @@ import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { Map as MapLibre, NavigationControl, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { MapLibreOverlay } from '@deck.gl/maplibre'
-import { IconLayer } from '@deck.gl/layers'
+import { IconLayer, PathLayer, ScatterplotLayer } from '@deck.gl/layers'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { intersect, position, type Bounds, type Observation } from './aircraft'
+
+import type { TrackPath } from './aircraftTrack'
 
 const props = defineProps<{
   observations: Map<string, Observation>
   revision: number
   selectedId?: string
   freezeTime?: number
+  trackPaths: TrackPath[]
 }>()
 const emit = defineEmits<{ viewport: [Bounds | null]; select: [string] }>()
 const container = ref<HTMLElement>()
@@ -83,6 +86,22 @@ function render(now: number) {
   const layerData = values.map((value) => ({ ...value, coordinates: position(value, displayTime) }))
   overlay.setProps({
     layers: [
+      new PathLayer<TrackPath>({
+        id: 'aircraft-track',
+        data: props.trackPaths,
+        getPath: (path) => path,
+        getColor: [29, 88, 186, 225],
+        getWidth: 3,
+        widthUnits: 'pixels',
+      }),
+      new ScatterplotLayer<[number, number]>({
+        id: 'aircraft-track-point',
+        data: props.trackPaths.flatMap((path) => (path.length === 1 ? path : [])),
+        getPosition: (point) => point,
+        getFillColor: [29, 88, 186, 225],
+        getRadius: 4,
+        radiusUnits: 'pixels',
+      }),
       new IconLayer({
         id: 'aircraft',
         data: layerData,
@@ -125,7 +144,7 @@ function render(now: number) {
   })
 }
 watch(
-  () => [props.revision, props.selectedId, props.freezeTime],
+  () => [props.revision, props.selectedId, props.freezeTime, props.trackPaths],
   () => {
     dirty = true
   },

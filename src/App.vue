@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import MapView from './MapView.vue'
 import AircraftSearch from './AircraftSearch.vue'
+import { useAircraftTrack } from './useAircraftTrack'
 import { isAircraft, type Aircraft, type Bounds } from './aircraft'
 import { apiBase, mockMode, useAircraftStream } from './useAircraftStream'
 
@@ -24,6 +25,13 @@ const {
   setViewport,
   select,
 } = useAircraftStream()
+const {
+  hours: trackHours,
+  paths: trackPaths,
+  simplified: trackSimplified,
+  state: trackState,
+  refresh: refreshTrack,
+} = useAircraftTrack(selectedId, streamTime)
 const count = computed(() => {
   void revision.value
   return observations.size
@@ -125,6 +133,7 @@ onUnmounted(() => window.clearInterval(timer))
         :revision="revision"
         :selected-id="selectedId"
         :freeze-time="freezeTime"
+        :track-paths="trackPaths"
         @viewport="updateViewport"
         @select="select"
       />
@@ -182,6 +191,22 @@ onUnmounted(() => window.clearInterval(timer))
             </dd>
           </div>
         </dl>
+        <section class="track-controls" aria-label="과거 항적">
+          <h3>과거 항적</h3>
+          <label
+            >조회 범위
+            <select v-model.number="trackHours">
+              <option :value="1">최근 1시간</option>
+              <option :value="3">최근 3시간</option>
+              <option :value="6">최근 6시간</option>
+              <option :value="12">최근 12시간</option>
+              <option :value="24">최근 24시간</option>
+            </select>
+          </label>
+          <button type="button" @click="refreshTrack">다시 조회</button>
+          <p v-if="trackState" class="notice" role="status">{{ trackState }}</p>
+          <p v-else-if="trackSimplified" class="notice">항적 간소화 적용</p>
+        </section>
       </aside>
     </div>
     <footer class="statusbar">

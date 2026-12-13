@@ -87,6 +87,45 @@ const server = http.createServer((req, res) => {
     )
     return response(res, 200, { aircraft: matches.slice(0, 20) })
   }
+  const trackMatch = /^\/api\/v1\/aircraft\/([0-9a-f]{6})\/track$/.exec(url.pathname)
+  if (trackMatch) {
+    const a = aircraft().find((item) => item.icao24 === trackMatch[1])
+    if (!a) return failure(404, 'NOT_FOUND')
+    const from = Number(url.searchParams.get('from_ms'))
+    const to = Number(url.searchParams.get('to_ms'))
+    const max = Number(url.searchParams.get('max_points') || 2000)
+    if (
+      !url.searchParams.has('from_ms') ||
+      !Number.isSafeInteger(from) ||
+      !Number.isSafeInteger(to) ||
+      from < 0 ||
+      from >= to ||
+      to - from > 86_400_000 ||
+      !Number.isSafeInteger(max) ||
+      max < 1
+    )
+      return failure(400, 'INVALID_PARAMETER')
+    const original = Math.max(2, Math.ceil((to - from) / 120_000))
+    const count = Math.min(original, max)
+    const heading = ((a.track_deg ?? 42) * Math.PI) / 180
+    const segment = Array.from({ length: count }, (_, i) => {
+      const fraction = count === 1 ? 1 : i / (count - 1)
+      const distance = (1 - fraction) * 1.1
+      return {
+        ts_event_ms: Math.round(from + fraction * (to - from)),
+        lat: a.lat - Math.cos(heading) * distance,
+        lon: a.lon - Math.sin(heading) * distance + Math.sin(fraction * Math.PI) * 0.12,
+      }
+    })
+    return response(res, 200, {
+      icao24: a.icao24,
+      from_ms: from,
+      to_ms: to,
+      original_count: original,
+      simplified: count < original,
+      segments: [segment],
+    })
+  }
   const item = aircraft().find((a) => url.pathname === '/api/v1/aircraft/' + a.icao24)
   if (item) return response(res, 200, item)
   return failure(404, 'NOT_FOUND')
