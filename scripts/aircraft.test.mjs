@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createMockAuth, demoEmail, demoPassword, previewSessionMs } from '../src/mockAuth.ts'
 import { parseAiQuery, requestAiQuery } from '../src/aiQuery.ts'
 import { Readable } from 'node:stream'
 import { handleMockAgent } from './mock-agent.mjs'
@@ -186,4 +187,32 @@ test('AI request distinguishes its deadline from user cancellation', async (t) =
   const pending = requestAiQuery('/agent/query', '질문', controller.signal)
   controller.abort()
   assert.equal((await pending).kind, 'cancelled')
+})
+
+test('auth preview supports a test-only account lifecycle and expires its session', () => {
+  let now = 0
+  const auth = createMockAuth(() => now)
+  assert.equal(auth.register('person@example.com', demoPassword).kind, 'invalid')
+  assert.equal(auth.register(demoEmail, demoPassword).kind, 'duplicate')
+  assert.equal(auth.register('TEST@example.test', demoPassword).kind, 'ready')
+  assert.equal(auth.current().email, 'test@example.test')
+  now += 1000
+  assert.equal(auth.refresh().session.expiresAt, now + previewSessionMs)
+  auth.logout()
+  assert.equal(auth.current(), undefined)
+  assert.equal(auth.login('test@example.test', demoPassword).kind, 'ready')
+  now += previewSessionMs
+  assert.equal(auth.current(), undefined)
+  assert.equal(auth.refresh().kind, 'expired')
+})
+
+test('auth preview distinguishes bad credentials and a temporary rate limit', () => {
+  let now = 0
+  const auth = createMockAuth(() => now)
+  for (let index = 0; index < 4; index++)
+    assert.equal(auth.login(demoEmail, 'wrong').kind, 'credentials')
+  assert.equal(auth.login(demoEmail, 'wrong').kind, 'limited')
+  assert.equal(auth.login(demoEmail, demoPassword).kind, 'limited')
+  now += 30_000
+  assert.equal(auth.login(demoEmail, demoPassword).kind, 'ready')
 })
