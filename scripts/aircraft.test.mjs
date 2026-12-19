@@ -7,6 +7,7 @@ import { handleMockAgent } from './mock-agent.mjs'
 import { loadAircraftCount, mockAircraftRows } from './mock-aircraft.mjs'
 import { mockAirportTraffic } from './mock-airport-traffic.mjs'
 import { mockEventList } from './mock-events.mjs'
+import { parseAirportTraffic } from '../src/airportTraffic.ts'
 import { eventLabel, parseEvents } from '../src/flightEvents.ts'
 import { parseTrack, trackWindow } from '../src/aircraftTrack.ts'
 import { intersect, isAircraft, position } from '../src/aircraft.ts'
@@ -97,6 +98,19 @@ test('airport mock limits movements to its time window and reports counts', () =
   assert.deepEqual(traffic.aircraft, [rows[0]])
   assert.deepEqual(traffic.counts, { takeoffs: 1, landings: 0 })
   assert.equal(mockAirportTraffic('TEST', 60, rows), undefined)
+})
+
+test('airport traffic accepts both singular and plural count names', () => {
+  const base = { aircraft: [], events: [] }
+  assert.deepEqual(parseAirportTraffic({ ...base, counts: { takeoff: 2, landing: 1 } }).counts, {
+    takeoffs: 2,
+    landings: 1,
+  })
+  assert.deepEqual(parseAirportTraffic({ ...base, counts: { takeoffs: 3, landings: 0 } }).counts, {
+    takeoffs: 3,
+    landings: 0,
+  })
+  assert.equal(parseAirportTraffic({ ...base, counts: { aircraft: 20 } }).counts, undefined)
 })
 
 test('load mock has unique valid aircraft in the initial collection region', () => {
