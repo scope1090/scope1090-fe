@@ -12,6 +12,7 @@ export interface Aircraft {
   squawk?: string
   phase?: string
   ts_event_ms: number
+  source?: string
   age_sec?: number
   stale?: boolean
   quality?: string
