@@ -29,3 +29,9 @@ export function parseTrack(value: unknown, id: string) {
   })
   return { paths: paths.filter((path) => path.length), simplified: data.simplified === true }
 }
+
+export function trackNotice(paths: TrackPath[]) {
+  if (!paths.length) return '이 기간의 항적이 없습니다.'
+  if (!paths.some((path) => path.length >= 2)) return '표시할 항적이 부족합니다.'
+  return ''
+}
