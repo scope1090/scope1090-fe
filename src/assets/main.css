@@ -202,6 +202,10 @@ dd {
 .source {
   margin-left: auto;
 }
+.source a {
+  color: inherit;
+  text-decoration: underline;
+}
 @media (max-width: 650px) {
   .header {
     padding: 0.5rem;

@@ -11,6 +11,7 @@ import type { FlightEvent } from './flightEvents'
 import { useAircraftTrack } from './useAircraftTrack'
 import { isAircraft, type Aircraft, type Bounds } from './aircraft'
 import { apiBase, mockMode, useAircraftStream } from './useAircraftStream'
+import { sourceCredits } from './sourceCredits'
 
 const importSource = import.meta.env.VITE_DATA_SOURCE
 const map = ref<InstanceType<typeof MapView>>()
@@ -47,6 +48,10 @@ const {
   state: trackState,
   refresh: refreshTrack,
 } = useAircraftTrack(selectedId, streamTime)
+const credits = computed(() => {
+  void revision.value
+  return sourceCredits([...observations.values()].map(({ aircraft }) => aircraft.source))
+})
 const count = computed(() => {
   void revision.value
   return observations.size
@@ -358,9 +363,24 @@ onUnmounted(() => window.clearInterval(timer))
         >마지막 수신 {{ Math.max(0, Math.floor((now - lastReceived) / 1000)) }}초 전</span
       >
       <span v-if="streamTime !== undefined">데이터 기준 {{ clock.format(streamTime) }} KST</span>
-      <span class="source"
-        >출처 · {{ mockMode ? '모의 데이터' : String(importSource || 'scope1090 ADS-B') }}</span
-      >
+      <span class="source">
+        출처 ·
+        <template v-if="mockMode">모의 데이터</template>
+        <template v-else-if="importSource">{{ String(importSource) }}</template>
+        <template v-else-if="credits.length">
+          <template v-for="(credit, index) in credits" :key="credit.name">
+            <template v-if="index">, </template>
+            <a :href="credit.href" target="_blank" rel="noopener noreferrer">{{ credit.name }}</a>
+            <template v-if="credit.license">
+              (<a :href="credit.license.href" target="_blank" rel="noopener noreferrer">{{
+                credit.license.name
+              }}</a
+              >)
+            </template>
+          </template>
+        </template>
+        <template v-else>확인 중</template>
+      </span>
     </footer>
   </main>
 </template>

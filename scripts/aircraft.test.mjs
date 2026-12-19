@@ -8,6 +8,7 @@ import { loadAircraftCount, mockAircraftRows } from './mock-aircraft.mjs'
 import { mockAirportTraffic } from './mock-airport-traffic.mjs'
 import { mockEventList } from './mock-events.mjs'
 import { parseAirportTraffic } from '../src/airportTraffic.ts'
+import { sourceCredits } from '../src/sourceCredits.ts'
 import { eventLabel, parseEvents } from '../src/flightEvents.ts'
 import { parseTrack, trackNotice, trackWindow } from '../src/aircraftTrack.ts'
 import { intersect, isAircraft, position } from '../src/aircraft.ts'
@@ -113,6 +114,21 @@ test('track notice explains empty and single-point tracks', () => {
     ]),
     '',
   )
+})
+
+test('source credits link adsb.fi and mark adsb.lol records with their license', () => {
+  assert.deepEqual(
+    sourceCredits(['adsb_fi', undefined, 'unknown']).map((c) => c.name),
+    ['adsb.fi'],
+  )
+  const credits = sourceCredits(['replay', 'adsb_lol', 'adsb_fi'])
+  assert.deepEqual(
+    credits.map((c) => c.name),
+    ['adsb.fi', 'adsb.lol'],
+  )
+  assert.equal(credits[0].href, 'https://adsb.fi')
+  assert.equal(credits[1].license?.name, 'ODbL 1.0')
+  assert.deepEqual(sourceCredits([]), [])
 })
 
 test('airport traffic accepts both singular and plural count names', () => {
