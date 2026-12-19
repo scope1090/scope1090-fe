@@ -9,7 +9,7 @@ import { mockAirportTraffic } from './mock-airport-traffic.mjs'
 import { mockEventList } from './mock-events.mjs'
 import { parseAirportTraffic } from '../src/airportTraffic.ts'
 import { eventLabel, parseEvents } from '../src/flightEvents.ts'
-import { parseTrack, trackWindow } from '../src/aircraftTrack.ts'
+import { parseTrack, trackNotice, trackWindow } from '../src/aircraftTrack.ts'
 import { intersect, isAircraft, position } from '../src/aircraft.ts'
 
 test('viewport clips to collection bounds and excludes disjoint areas', () => {
@@ -98,6 +98,21 @@ test('airport mock limits movements to its time window and reports counts', () =
   assert.deepEqual(traffic.aircraft, [rows[0]])
   assert.deepEqual(traffic.counts, { takeoffs: 1, landings: 0 })
   assert.equal(mockAirportTraffic('TEST', 60, rows), undefined)
+})
+
+test('track notice explains empty and single-point tracks', () => {
+  assert.equal(trackNotice([]), '이 기간의 항적이 없습니다.')
+  assert.equal(trackNotice([[[127, 35]]]), '표시할 항적이 부족합니다.')
+  assert.equal(
+    trackNotice([
+      [[127, 35]],
+      [
+        [127, 35],
+        [128, 36],
+      ],
+    ]),
+    '',
+  )
 })
 
 test('airport traffic accepts both singular and plural count names', () => {

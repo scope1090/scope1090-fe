@@ -1,6 +1,6 @@
 import { ref, shallowRef, watch, type Ref } from 'vue'
 import { apiBase } from './useAircraftStream'
-import { parseTrack, trackWindow, type TrackPath } from './aircraftTrack'
+import { parseTrack, trackNotice, trackWindow, type TrackPath } from './aircraftTrack'
 
 export function useAircraftTrack(
   selectedId: Ref<string | undefined>,
@@ -56,7 +56,7 @@ export function useAircraftTrack(
         if (controller.signal.aborted) return
         paths.value = parsed.paths
         simplified.value = parsed.simplified
-        state.value = parsed.paths.length ? '' : '이 기간의 항적이 없습니다.'
+        state.value = trackNotice(parsed.paths)
       } catch {
         if (!controller.signal.aborted) state.value = '항적을 불러오지 못했습니다.'
       }
