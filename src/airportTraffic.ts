@@ -1,5 +1,5 @@
-import { isAircraft, type Aircraft } from './aircraft'
-import { parseEvents, type FlightEvent } from './flightEvents'
+import { isAircraft, type Aircraft } from './aircraft.ts'
+import { parseEvents, type FlightEvent } from './flightEvents.ts'
 
 export const airports = {
   RKSI: '인천국제공항',
@@ -22,9 +22,11 @@ export function parseAirportTraffic(value: unknown): AirportTraffic {
   if (!Array.isArray(data.aircraft) || !data.aircraft.every(isAircraft))
     throw new Error('Invalid airport aircraft')
   const events = parseEvents(data.events)
-  const counts = data.counts as Partial<NonNullable<AirportTraffic['counts']>> | undefined
-  const takeoffs = counts?.takeoffs
-  const landings = counts?.landings
+  const counts = data.counts as
+    | { takeoffs?: unknown; landings?: unknown; takeoff?: unknown; landing?: unknown }
+    | undefined
+  const takeoffs = counts?.takeoffs ?? counts?.takeoff
+  const landings = counts?.landings ?? counts?.landing
   return {
     aircraft: data.aircraft,
     events,
