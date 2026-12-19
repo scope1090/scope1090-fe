@@ -95,7 +95,7 @@ h1 {
   flex: 1;
   background: #dcebe9;
 }
-.map {
+.map-shell .map {
   position: absolute;
   inset: 0;
 }
