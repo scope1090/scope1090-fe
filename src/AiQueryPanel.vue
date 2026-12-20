@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onUnmounted, ref, shallowRef } from 'vue'
-import { aiQuestionLimit, requestAiQuery, type AiQueryOutcome } from './aiQuery'
+import { aiQuestionLimit, requestAiQuery, type AiClaim, type AiQueryOutcome } from './aiQuery'
 import { eventTime } from './flightEvents'
-import { apiBase } from './useAircraftStream'
+import { apiBase, mockMode } from './useAircraftStream'
 
 const emit = defineEmits<{ close: [] }>()
 const example = '현재 추적 중인 항공기는 몇 대야?'
@@ -14,10 +14,29 @@ let active: AbortController | undefined
 const errorMessages = {
   limited: '요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.',
   unavailable: 'AI 질의 서버가 준비 중입니다.',
+  disabled: 'AI 질의 기능이 꺼져 있습니다.',
   timeout: '30초 안에 응답을 받지 못했습니다. 다시 시도할 수 있습니다.',
   cancelled: '질의를 취소했습니다.',
   invalid: '질문을 입력하거나 500자 이내로 줄여 주세요.',
   error: '질의 응답을 불러오지 못했습니다.',
+}
+
+const incomplete: Record<string, string> = {
+  unverified: '검증을 통과하지 못해 확인된 사실을 제공할 수 없습니다.',
+  output_truncated: '응답이 길어 끝까지 만들지 못했습니다.',
+  iteration_limit: '조회 횟수 한도에 도달해 질의를 끝내지 못했습니다.',
+  token_budget: '사용량 한도에 도달해 질의를 끝내지 못했습니다.',
+  timeout: '서버에서 시간이 초과돼 질의를 끝내지 못했습니다.',
+  repeated_call: '같은 조회가 반복돼 질의를 중단했습니다.',
+}
+
+function incompleteNotice(status?: string) {
+  if (!status || status === 'completed') return ''
+  return incomplete[status] ?? '질의를 끝까지 처리하지 못했습니다.'
+}
+
+function claimText({ field, value }: AiClaim) {
+  return field + ': ' + (value === null ? '—' : String(value))
 }
 
 async function ask() {
@@ -53,7 +72,7 @@ onUnmounted(() => {
   <aside class="details" aria-label="AI 항공 데이터 질의">
     <div class="details-heading">
       <div>
-        <p>모의 데이터</p>
+        <p v-if="mockMode">모의 데이터</p>
         <h2>AI 질의</h2>
       </div>
       <button type="button" class="close" aria-label="AI 질의 닫기" @click="emit('close')">
@@ -83,9 +102,14 @@ onUnmounted(() => {
         <p v-if="outcome.result.factsAsOf !== undefined" class="query-time">
           데이터 기준 {{ eventTime(outcome.result.factsAsOf) }}
         </p>
+        <p v-if="incompleteNotice(outcome.result.status)" class="notice" role="status">
+          {{ incompleteNotice(outcome.result.status) }}
+        </p>
         <h3>확인된 사실</h3>
         <ul v-if="outcome.result.claims.length">
-          <li v-for="(claim, index) in outcome.result.claims" :key="index">{{ claim }}</li>
+          <li v-for="(claim, index) in outcome.result.claims" :key="index">
+            {{ claimText(claim) }}
+          </li>
         </ul>
         <p v-else class="notice" role="status">이 질문에서 확인된 사실이 없습니다.</p>
         <template v-if="outcome.result.confidenceNote">

@@ -2,12 +2,20 @@ export function mockAgentAnswer(question, count, now) {
   const asksCount = /항공기.*(?:몇\s*대|대수|수량)|(?:몇\s*대|대수|수량).*항공기/.test(question)
   if (asksCount) {
     return {
-      claims: ['모의 추적 데이터에는 항공기 ' + count + '대가 있습니다.'],
+      status: 'completed',
+      answer: '모의 추적 데이터에는 항공기 ' + count + '대가 있습니다.',
+      cached: false,
+      claims: [{ field: 'aircraft_count', value: count, source_call_id: 'call_1' }],
       confidence_note: '이 수치는 개발용 모의 서버의 전체 항공기 목록 기준입니다.',
       facts_as_of_stream_ms: now,
+      tool_calls: [{ call_id: 'call_1', tool: 'mock_count', status: 'ok' }],
+      usage: { input_tokens: 0, output_tokens: 0 },
     }
   }
   return {
+    status: 'unverified',
+    answer: '',
+    cached: false,
     claims: [],
     confidence_note: '모의 질의는 현재 추적 중인 항공기 대수만 확인할 수 있습니다.',
   }

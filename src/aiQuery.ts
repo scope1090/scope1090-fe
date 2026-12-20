@@ -1,15 +1,23 @@
 export const aiQuestionLimit = 500
 export const aiQueryTimeoutMs = 30_000
 
+export interface AiClaim {
+  field: string
+  value: string | number | boolean | null
+}
+
 export interface AiQueryResult {
-  claims: string[]
+  claims: AiClaim[]
   confidenceNote?: string
   factsAsOf?: number
+  status?: string
 }
 
 export type AiQueryOutcome =
   | { kind: 'ready'; result: AiQueryResult }
-  | { kind: 'limited' | 'unavailable' | 'timeout' | 'cancelled' | 'invalid' | 'error' }
+  | {
+      kind: 'limited' | 'unavailable' | 'disabled' | 'timeout' | 'cancelled' | 'invalid' | 'error'
+    }
 
 export function parseAiQuery(value: unknown): AiQueryResult {
   if (!value || typeof value !== 'object') throw new Error('Invalid AI query result')
@@ -17,12 +25,26 @@ export function parseAiQuery(value: unknown): AiQueryResult {
     claims?: unknown
     confidence_note?: unknown
     facts_as_of_stream_ms?: unknown
+    status?: unknown
   }
-  if (
-    !Array.isArray(data.claims) ||
-    !data.claims.every((claim) => typeof claim === 'string' && claim.trim())
-  )
-    throw new Error('Invalid claims')
+  if (!Array.isArray(data.claims)) throw new Error('Invalid claims')
+  const claims = data.claims.map((claim): AiClaim => {
+    const item = claim as { field?: unknown; value?: unknown } | null
+    const value = item?.value
+    if (
+      typeof item?.field !== 'string' ||
+      !item.field.trim() ||
+      !(
+        value === null ||
+        typeof value === 'string' ||
+        typeof value === 'boolean' ||
+        (typeof value === 'number' && Number.isFinite(value))
+      )
+    )
+      throw new Error('Invalid claim')
+    return { field: item.field.trim(), value }
+  })
+  if (data.status != null && typeof data.status !== 'string') throw new Error('Invalid status')
   const timestamp = data.facts_as_of_stream_ms
   if (
     timestamp != null &&
@@ -35,9 +57,10 @@ export function parseAiQuery(value: unknown): AiQueryResult {
   if (data.confidence_note != null && typeof data.confidence_note !== 'string')
     throw new Error('Invalid confidence note')
   return {
-    claims: data.claims,
+    claims,
     confidenceNote: data.confidence_note?.trim() || undefined,
     factsAsOf: timestamp ?? undefined,
+    status: data.status?.trim() || undefined,
   }
 }
 
@@ -61,6 +84,7 @@ export async function requestAiQuery(
     signal.throwIfAborted()
     if (response.status === 429) return { kind: 'limited' }
     if (response.status === 503) return { kind: 'unavailable' }
+    if (response.status === 404) return { kind: 'disabled' }
     if (response.status === 400) return { kind: 'invalid' }
     if (!response.ok) return { kind: 'error' }
     const result = parseAiQuery(await response.json())
