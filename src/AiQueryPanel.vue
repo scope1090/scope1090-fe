@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onUnmounted, ref, shallowRef } from 'vue'
-import { aiQuestionLimit, requestAiQuery, type AiClaim, type AiQueryOutcome } from './aiQuery'
+import { claimText } from './aiClaimLabels'
+import { aiQuestionLimit, requestAiQuery, type AiQueryOutcome } from './aiQuery'
 import { eventTime } from './flightEvents'
 import { apiBase, mockMode } from './useAircraftStream'
 
@@ -33,10 +34,6 @@ const incomplete: Record<string, string> = {
 function incompleteNotice(status?: string) {
   if (!status || status === 'completed') return ''
   return incomplete[status] ?? '질의를 끝까지 처리하지 못했습니다.'
-}
-
-function claimText({ field, value }: AiClaim) {
-  return field + ': ' + (value === null ? '—' : String(value))
 }
 
 async function ask() {
