@@ -166,10 +166,14 @@ async function mockQuestion(question, scenario) {
 test('agent mock grounds known counts and leaves unsupported questions unverified', async () => {
   const supported = await mockQuestion('현재 추적 중인 항공기는 몇 대야?')
   assert.equal(supported.status, 200)
-  assert.match(supported.body.claims[0], /48대/)
+  assert.deepEqual(supported.body.claims, [
+    { field: 'aircraft_count', value: 48, source_call_id: 'call_1' },
+  ])
+  assert.equal(supported.body.status, 'completed')
   assert.ok(supported.body.facts_as_of_stream_ms)
   const unsupported = await mockQuestion('내일 결항하나요?')
   assert.deepEqual(unsupported.body.claims, [])
+  assert.equal(unsupported.body.status, 'unverified')
   assert.equal(unsupported.body.facts_as_of_stream_ms, undefined)
   assert.equal((await mockQuestion(' ')).status, 400)
   assert.equal((await mockQuestion('현재 항공기는 몇 대?', 'agent-rate-limit')).status, 429)
@@ -178,22 +182,38 @@ test('agent mock grounds known counts and leaves unsupported questions unverifie
 
 test('AI result preserves verified claims separately from the confidence note', () => {
   const data = {
-    claims: ['48대가 추적 중입니다.'],
+    status: 'completed',
+    answer: '48대가 추적 중입니다.',
+    claims: [
+      { field: 'aircraft_count', value: 48, source_call_id: 'call_1' },
+      { field: 'callsign', value: null, source_call_id: 'call_2' },
+    ],
     confidence_note: '모의 데이터',
     facts_as_of_stream_ms: 123,
+    tool_calls: [{ call_id: 'call_1', tool: 'count', status: 'ok' }],
+    usage: { input_tokens: 1, output_tokens: 1 },
   }
   assert.deepEqual(parseAiQuery(data), {
-    claims: data.claims,
+    claims: [
+      { field: 'aircraft_count', value: 48 },
+      { field: 'callsign', value: null },
+    ],
     confidenceNote: data.confidence_note,
     factsAsOf: 123,
+    status: 'completed',
   })
   assert.deepEqual(parseAiQuery({ claims: [] }).claims, [])
+  assert.equal(parseAiQuery({ claims: [] }).status, undefined)
+  assert.throws(() => parseAiQuery({ claims: ['문자열 사실'] }))
   assert.throws(() => parseAiQuery({ claims: [{ unverified: 1 }] }))
+  assert.throws(() => parseAiQuery({ claims: [{ field: 'x', value: { nested: 1 } }] }))
+  assert.throws(() => parseAiQuery({ claims: [{ field: 'x', value: Infinity }] }))
+  assert.throws(() => parseAiQuery({ claims: [], status: 1 }))
   assert.throws(() => parseAiQuery({ ...data, facts_as_of_stream_ms: '123' }))
 })
 
 test('AI request posts the question and distinguishes server errors', async (t) => {
-  const payload = { claims: ['확인된 사실'] }
+  const payload = { claims: [{ field: 'aircraft_count', value: 1, source_call_id: 'call_1' }] }
   let status = 200
   const fetch = t.mock.method(globalThis, 'fetch', async (_, init) => {
     assert.equal(init.method, 'POST')
@@ -207,7 +227,9 @@ test('AI request posts the question and distinguishes server errors', async (t) 
   assert.equal((await ask()).kind, 'limited')
   status = 503
   assert.equal((await ask()).kind, 'unavailable')
-  assert.equal(fetch.mock.callCount(), 3)
+  status = 404
+  assert.equal((await ask()).kind, 'disabled')
+  assert.equal(fetch.mock.callCount(), 4)
   assert.equal((await requestAiQuery('/agent/query', ' ', controller.signal)).kind, 'invalid')
 })
 

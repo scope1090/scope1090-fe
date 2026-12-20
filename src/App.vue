@@ -15,6 +15,7 @@ import { apiBase, mockMode, useAircraftStream } from './useAircraftStream'
 import { sourceCredits } from './sourceCredits'
 
 const importSource = import.meta.env.VITE_DATA_SOURCE
+const aiQuery = mockMode || import.meta.env.VITE_AI_QUERY === 'on'
 const map = ref<InstanceType<typeof MapView>>()
 const altitude = ref(0)
 type Panel = 'events' | 'traffic' | 'ai' | 'auth'
@@ -201,7 +202,7 @@ onUnmounted(() => window.clearInterval(timer))
           공항 통행량
         </button>
         <button
-          v-if="mockMode"
+          v-if="aiQuery"
           type="button"
           class="reset"
           :aria-pressed="panel === 'ai'"
