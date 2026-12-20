@@ -1,17 +1,8 @@
 import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import { isAircraft, type Bounds, type Observation } from './aircraft'
+import type { Bounds, Observation } from './aircraft'
+import { applyFeedMessage, createFeed, type FeedMessage } from './aircraftFeed'
 
-type Message =
-  | {
-      type: 'snapshot'
-      seq: number
-      stream_now_ms: number
-      truncated: boolean
-      aircraft: unknown[]
-    }
-  | { type: 'delta'; seq: number; stream_now_ms: number; upsert: unknown[]; remove: string[] }
-  | { type: 'error'; code: string }
-  | { type: 'pong' }
+type Message = FeedMessage | { type: 'error'; code: string } | { type: 'pong' }
 
 export const loadMode = import.meta.env.DEV && import.meta.env.MODE === 'load'
 export const mockMode = loadMode || import.meta.env.MODE === 'mock'
@@ -20,7 +11,8 @@ const maxResults =
 export const apiBase = (import.meta.env.VITE_API_BASE || '/api/v1').replace(/\/$/, '')
 
 export function useAircraftStream() {
-  const observations = new Map<string, Observation>()
+  const feed = createFeed()
+  const observations = feed.observations
   const revision = ref(0)
   const status = ref('연결 중')
   const streamTime = ref<number>()
@@ -32,8 +24,6 @@ export function useAircraftStream() {
   let socket: WebSocket | undefined
   let desired: { bbox: Bounds; min_alt_ft?: number } | undefined
   let sent = ''
-  let seq: number | undefined
-  let awaitingSnapshot = true
   let attempt = 0
   let disposed = false
   let reconnect: number | undefined
@@ -53,7 +43,7 @@ export function useAircraftStream() {
     if (!force && payload === sent) return
     socket.send(payload)
     sent = payload
-    awaitingSnapshot = true
+    feed.awaitingSnapshot = true
     if (status.value !== '서버 준비 중') status.value = '동기화 중'
   }
 
@@ -65,7 +55,7 @@ export function useAircraftStream() {
       if (sent && socket?.readyState === WebSocket.OPEN)
         socket.send(JSON.stringify({ type: 'unsubscribe' }))
       sent = ''
-      awaitingSnapshot = true
+      feed.awaitingSnapshot = true
       observations.clear()
       truncated.value = false
       status.value = '수집 범위 밖'
@@ -89,38 +79,21 @@ export function useAircraftStream() {
         retry = window.setTimeout(() => sendSubscription(true), 2000)
       } else if (message.code === 'INVALID_BBOX') {
         sent = ''
-        awaitingSnapshot = seq === undefined
+        feed.awaitingSnapshot = feed.seq === undefined
         status.value = '지도 범위 오류'
       }
       return
     }
-    if ((message.type !== 'snapshot' && message.type !== 'delta') || !Number.isInteger(message.seq))
-      return
-    if (seq !== undefined && message.seq <= seq) return
-    if (message.type === 'delta' && awaitingSnapshot) return
-    if (message.type === 'delta' && seq !== undefined && message.seq !== seq + 1) {
-      sendSubscription(true)
-      return
-    }
-    const aircraft = message.type === 'snapshot' ? message.aircraft : message.upsert
-    if (!Array.isArray(aircraft) || (message.type === 'delta' && !Array.isArray(message.remove)))
-      return
-    const received = performance.now()
+    const result = applyFeedMessage(feed, message, performance.now())
+    if (result === 'resync') sendSubscription(true)
+    if (result !== 'applied') return
     if (message.type === 'snapshot') {
-      observations.clear()
-      truncated.value = message.truncated === true
-      awaitingSnapshot = false
       attempt = 0
       freezeTime.value = undefined
       window.clearTimeout(retry)
-    } else {
-      for (const id of message.remove) observations.delete(id)
     }
-    for (const value of aircraft) {
-      if (isAircraft(value)) observations.set(value.icao24, { aircraft: value, received })
-    }
-    seq = message.seq
-    streamTime.value = Number.isFinite(message.stream_now_ms) ? message.stream_now_ms : undefined
+    truncated.value = feed.truncated
+    streamTime.value = feed.streamTime
     lastReceived.value = Date.now()
     status.value = '실시간'
     publish()
@@ -133,9 +106,9 @@ export function useAircraftStream() {
     if (url.protocol === 'https:') url.protocol = 'wss:'
     const current = new WebSocket(url)
     socket = current
-    seq = undefined
+    feed.seq = undefined
     sent = ''
-    awaitingSnapshot = true
+    feed.awaitingSnapshot = true
     current.onopen = () => {
       sendSubscription()
       heartbeat = window.setInterval(() => {

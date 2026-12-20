@@ -9,7 +9,8 @@ import AuthPreviewPanel from './AuthPreviewPanel.vue'
 import { createMockAuth, type PreviewSession } from './mockAuth'
 import type { FlightEvent } from './flightEvents'
 import { useAircraftTrack } from './useAircraftTrack'
-import { isAircraft, type Aircraft, type Bounds } from './aircraft'
+import type { Aircraft, Bounds } from './aircraft'
+import { loadAircraftDetail } from './aircraftDetail'
 import { apiBase, mockMode, useAircraftStream } from './useAircraftStream'
 import { sourceCredits } from './sourceCredits'
 
@@ -146,28 +147,12 @@ watch(selectedId, async (id, _, cleanup) => {
   const controller = new AbortController()
   cleanup(() => controller.abort())
   detailState.value = '현재 상태 확인 중'
-  try {
-    const response = await fetch(apiBase + '/aircraft/' + encodeURIComponent(id), {
-      signal: controller.signal,
-    })
-    if (controller.signal.aborted) return
-    if (!response.ok) {
-      detailState.value =
-        response.status === 404
-          ? '현재 추적 정보 없음'
-          : response.status === 503
-            ? '서버 준비 중'
-            : '상세 정보를 불러오지 못했습니다.'
-      return
-    }
-    const aircraft: unknown = await response.json()
-    if (!isAircraft(aircraft) || aircraft.icao24 !== id) throw new Error('Invalid aircraft')
-    if (controller.signal.aborted) return
-    detail.value = aircraft
+  const result = await loadAircraftDetail(apiBase, id, controller.signal)
+  if (!result) return
+  if ('aircraft' in result) {
+    detail.value = result.aircraft
     detailState.value = ''
-  } catch {
-    if (!controller.signal.aborted) detailState.value = '상세 정보를 불러오지 못했습니다.'
-  }
+  } else detailState.value = result.notice
 })
 
 const clock = new Intl.DateTimeFormat('ko-KR', {
