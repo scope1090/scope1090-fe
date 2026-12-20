@@ -94,6 +94,11 @@ function measureFrames(now: number) {
   frameIntervals = []
 }
 
+const outlineOffsets: [number, number][] = Array.from({ length: 8 }, (_, i) => [
+  Math.round(Math.cos((i * Math.PI) / 4) * 3 * 10) / 10,
+  Math.round(Math.sin((i * Math.PI) / 4) * 3 * 10) / 10,
+])
+
 function render(now: number) {
   animation = requestAnimationFrame(render)
   if (loadMode) measureFrames(now)
@@ -122,6 +127,10 @@ function render(now: number) {
     )
   const selected = props.selectedId
   const getPosition = (item: Observation) => position(item, displayTime)
+  const outlined = selected
+    ? values.find(({ aircraft }) => aircraft.icao24 === selected)
+    : undefined
+  const outline = outlined ? outlineOffsets.map((offset) => ({ item: outlined, offset })) : []
   overlay.setProps({
     layers: [
       new PathLayer<TrackPath>({
@@ -139,6 +148,19 @@ function render(now: number) {
         getFillColor: [29, 88, 186, 225],
         getRadius: 4,
         radiusUnits: 'pixels',
+      }),
+      new IconLayer({
+        id: 'aircraft-selected-outline',
+        data: outline,
+        iconAtlas: icons.atlas,
+        iconMapping: icons.mapping,
+        getIcon: ({ item }) => (Number.isFinite(item.aircraft.track_deg) ? 'plane' : 'dot'),
+        getPosition: ({ item }) => getPosition(item),
+        getAngle: ({ item }) => -(item.aircraft.track_deg ?? 0),
+        getPixelOffset: ({ offset }) => offset,
+        getSize: 34,
+        getColor: [16, 40, 46, 255],
+        updateTriggers: { getPosition: displayTime },
       }),
       new IconLayer({
         id: 'aircraft',
