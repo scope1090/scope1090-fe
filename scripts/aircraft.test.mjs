@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createMockAuth, demoEmail, demoPassword, previewSessionMs } from '../src/mockAuth.ts'
+import { claimText } from '../src/aiClaimLabels.ts'
 import { parseAiQuery, requestAiQuery } from '../src/aiQuery.ts'
 import { Readable } from 'node:stream'
 import { handleMockAgent } from './mock-agent.mjs'
@@ -178,6 +179,16 @@ test('agent mock grounds known counts and leaves unsupported questions unverifie
   assert.equal((await mockQuestion(' ')).status, 400)
   assert.equal((await mockQuestion('현재 항공기는 몇 대?', 'agent-rate-limit')).status, 429)
   assert.equal((await mockQuestion('현재 항공기는 몇 대?', 'agent-not-ready')).status, 503)
+})
+
+test('AI claims show Korean labels for known fields and raw names otherwise', () => {
+  assert.equal(claimText({ field: 'aircraft_count', value: 48 }), '추적 중인 항공기 수: 48대')
+  assert.equal(claimText({ field: 'alt_baro_ft', value: 30000 }), '기압 고도: 30,000 ft')
+  assert.equal(claimText({ field: 'on_ground', value: false }), '지상 여부: 아니요')
+  assert.equal(claimText({ field: 'callsign', value: 'KAL132' }), '콜사인: KAL132')
+  assert.equal(claimText({ field: 'callsign', value: null }), '콜사인: —')
+  assert.equal(claimText({ field: 'unknown_key', value: 7 }), 'unknown_key: 7')
+  assert.equal(claimText({ field: 'constructor', value: 1 }), 'constructor: 1')
 })
 
 test('AI result preserves verified claims separately from the confidence note', () => {
