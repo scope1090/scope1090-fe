@@ -12,6 +12,8 @@ import { sourceCredits } from '../src/sourceCredits.ts'
 import { eventLabel, parseEvents } from '../src/flightEvents.ts'
 import { parseTrack, trackNotice, trackWindow } from '../src/aircraftTrack.ts'
 import { intersect, isAircraft, position } from '../src/aircraft.ts'
+import { applyFeedMessage, createFeed } from '../src/aircraftFeed.ts'
+import { loadAircraftDetail } from '../src/aircraftDetail.ts'
 
 test('viewport clips to collection bounds and excludes disjoint areas', () => {
   assert.deepEqual(intersect({ min_lat: 31, max_lat: 36, min_lon: 123, max_lon: 129 }), {
@@ -260,4 +262,150 @@ test('auth preview distinguishes bad credentials and a temporary rate limit', ()
   assert.equal(auth.login(demoEmail, demoPassword).kind, 'limited')
   now += 30_000
   assert.equal(auth.login(demoEmail, demoPassword).kind, 'ready')
+})
+
+const plane = (icao24, extra = {}) => ({ icao24, lat: 37, lon: 126, ts_event_ms: 1, ...extra })
+const snapshot = (seq, aircraft, extra = {}) => ({
+  type: 'snapshot',
+  seq,
+  stream_now_ms: 1000 * seq,
+  truncated: false,
+  aircraft,
+  ...extra,
+})
+const delta = (seq, upsert = [], remove = []) => ({
+  type: 'delta',
+  seq,
+  stream_now_ms: 1000 * seq,
+  upsert,
+  remove,
+})
+
+test('a snapshot replaces the aircraft and a delta upserts and removes', () => {
+  const feed = createFeed()
+  assert.equal(
+    applyFeedMessage(feed, snapshot(1, [plane('71be01'), plane('71be02')], { truncated: true }), 5),
+    'applied',
+  )
+  assert.deepEqual([...feed.observations.keys()], ['71be01', '71be02'])
+  assert.equal(feed.truncated, true)
+  assert.equal(feed.observations.get('71be01').received, 5)
+  assert.equal(
+    applyFeedMessage(
+      feed,
+      delta(2, [plane('71be03'), plane('71be01', { lat: 38 })], ['71be02']),
+      9,
+    ),
+    'applied',
+  )
+  assert.deepEqual([...feed.observations.keys()].sort(), ['71be01', '71be03'])
+  assert.equal(feed.observations.get('71be01').aircraft.lat, 38)
+  assert.equal(feed.seq, 2)
+  assert.equal(feed.streamTime, 2000)
+  assert.equal(applyFeedMessage(feed, snapshot(3, [plane('71be04')]), 12), 'applied')
+  assert.deepEqual([...feed.observations.keys()], ['71be04'])
+  assert.equal(feed.truncated, false)
+})
+
+test('a delta before the first snapshot is ignored', () => {
+  const feed = createFeed()
+  assert.equal(applyFeedMessage(feed, delta(1, [plane('71be01')]), 0), 'ignored')
+  assert.equal(feed.observations.size, 0)
+  assert.equal(feed.seq, undefined)
+})
+
+test('duplicate and older seq are ignored', () => {
+  const feed = createFeed()
+  applyFeedMessage(feed, snapshot(5, [plane('71be01')]), 0)
+  applyFeedMessage(feed, delta(6, [plane('71be02')]), 0)
+  assert.equal(applyFeedMessage(feed, delta(6, [plane('71be03')]), 0), 'ignored')
+  assert.equal(applyFeedMessage(feed, delta(4, [], ['71be01']), 0), 'ignored')
+  assert.deepEqual([...feed.observations.keys()].sort(), ['71be01', '71be02'])
+  assert.equal(feed.seq, 6)
+})
+
+test('a seq gap asks for a resubscribe and leaves the aircraft unchanged', () => {
+  const feed = createFeed()
+  applyFeedMessage(feed, snapshot(1, [plane('71be01')]), 0)
+  assert.equal(applyFeedMessage(feed, delta(3, [plane('71be02')], ['71be01']), 0), 'resync')
+  assert.deepEqual([...feed.observations.keys()], ['71be01'])
+  assert.equal(feed.seq, 1)
+})
+
+test('after a new subscription deltas wait for the next snapshot', () => {
+  const feed = createFeed()
+  applyFeedMessage(feed, snapshot(1, [plane('71be01')]), 0)
+  feed.awaitingSnapshot = true
+  assert.equal(applyFeedMessage(feed, delta(2, [plane('71be02')]), 0), 'ignored')
+  assert.equal(applyFeedMessage(feed, snapshot(3, [plane('71be05')]), 0), 'applied')
+  assert.equal(applyFeedMessage(feed, delta(4, [plane('71be06')]), 0), 'applied')
+  assert.deepEqual([...feed.observations.keys()].sort(), ['71be05', '71be06'])
+})
+
+test('malformed feed messages and invalid aircraft are skipped', () => {
+  const feed = createFeed()
+  assert.equal(applyFeedMessage(feed, { type: 'snapshot', seq: '1', aircraft: [] }, 0), 'ignored')
+  assert.equal(applyFeedMessage(feed, { type: 'snapshot', seq: 1, aircraft: 'x' }, 0), 'ignored')
+  applyFeedMessage(feed, snapshot(1, [plane('71be01')]), 0)
+  assert.equal(
+    applyFeedMessage(feed, { type: 'delta', seq: 2, upsert: [], remove: 'x' }, 0),
+    'ignored',
+  )
+  assert.equal(
+    applyFeedMessage(
+      feed,
+      delta(2, [plane('zzzzzz'), plane('71be02', { lat: 99 }), plane('71be03')]),
+      0,
+    ),
+    'applied',
+  )
+  assert.deepEqual([...feed.observations.keys()].sort(), ['71be01', '71be03'])
+})
+
+const abortable = (signal) =>
+  new Promise((_, reject) =>
+    signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))),
+  )
+const reply = (status, body) => Promise.resolve(new Response(JSON.stringify(body), { status }))
+
+test('detail request maps the response status to a notice', async () => {
+  const signal = new AbortController().signal
+  const ask = (status, body = {}) =>
+    loadAircraftDetail('/api/v1', '71be01', signal, () => reply(status, body))
+  assert.deepEqual(await ask(404), { notice: '현재 추적 정보 없음' })
+  assert.deepEqual(await ask(503), { notice: '서버 준비 중' })
+  assert.deepEqual(await ask(500), { notice: '상세 정보를 불러오지 못했습니다.' })
+  assert.deepEqual(await ask(200, plane('71be02')), { notice: '상세 정보를 불러오지 못했습니다.' })
+  assert.deepEqual(await ask(200, plane('71be01')), { aircraft: plane('71be01') })
+})
+
+test('a detail response that arrives after the selection changed is dropped', async () => {
+  const first = new AbortController()
+  const late = loadAircraftDetail('/api/v1', '71be01', first.signal, async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    return new Response(JSON.stringify(plane('71be01')))
+  })
+  first.abort()
+  assert.equal(await late, undefined)
+  const failed = new AbortController()
+  const pending = loadAircraftDetail('/api/v1', '71be01', failed.signal, (_, { signal }) =>
+    abortable(signal),
+  )
+  failed.abort()
+  assert.equal(await pending, undefined)
+})
+
+test('only the latest selection reports its detail', async () => {
+  const first = new AbortController()
+  const second = new AbortController()
+  const slow = loadAircraftDetail('/api/v1', '71be01', first.signal, async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return new Response('{}', { status: 503 })
+  })
+  const fast = loadAircraftDetail('/api/v1', '71be02', second.signal, () =>
+    reply(200, plane('71be02')),
+  )
+  first.abort()
+  assert.deepEqual(await fast, { aircraft: plane('71be02') })
+  assert.equal(await slow, undefined)
 })
