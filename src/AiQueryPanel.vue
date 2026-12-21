@@ -144,14 +144,14 @@ onUnmounted(() => {
   resize: vertical;
   min-height: 5rem;
   padding: 0.5rem;
-  border: 1px solid #8fb7b2;
+  border: 1px solid var(--control-border);
   border-radius: 5px;
-  color: #14262e;
-  background: #f9fbfa;
+  color: var(--text);
+  background: var(--bg);
   font: inherit;
 }
 .query-result {
-  border-top: 1px solid #dce7e4;
+  border-top: 1px solid var(--line);
   padding-top: 0.75rem;
   font-size: 0.85rem;
   overflow-wrap: anywhere;
@@ -169,13 +169,13 @@ onUnmounted(() => {
   margin: 0 0 0.55rem;
 }
 .query-time {
-  color: #516a69;
+  color: var(--muted);
   font-size: 0.75rem;
 }
 .query-confidence {
   margin: 0;
   padding: 0.65rem;
-  border-left: 3px solid #b77828;
-  background: #fff6e5;
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, var(--panel));
 }
 </style>

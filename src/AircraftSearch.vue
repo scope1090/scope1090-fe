@@ -112,10 +112,10 @@ function close(event: FocusEvent) {
 .search > input {
   width: clamp(9rem, 17vw, 14rem);
   padding: 0.5rem 0.65rem;
-  border: 1px solid #8fb7b2;
+  border: 1px solid var(--control-border);
   border-radius: 6px;
-  background: #f9fbfa;
-  color: #14262e;
+  background: var(--bg);
+  color: var(--text);
   font-size: 0.85rem;
 }
 .search-results {
@@ -124,11 +124,11 @@ function close(event: FocusEvent) {
   left: 0;
   width: 100%;
   z-index: 4;
-  background: #f9fbfa;
-  color: #14262e;
-  border: 1px solid #dce7e4;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
   border-radius: 6px;
-  box-shadow: 0 2px 12px #10282e26;
+  box-shadow: 0 2px 12px #00000066;
 }
 .search-results p {
   margin: 0;
@@ -157,6 +157,10 @@ function close(event: FocusEvent) {
 }
 .search-results button:hover,
 .search-results button:focus-visible {
-  background: #e0f2ee;
+  background: var(--hover);
+}
+.search-results button strong,
+.search-results button span {
+  font-family: var(--font-mono);
 }
 </style>

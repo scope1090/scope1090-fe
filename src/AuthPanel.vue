@@ -178,10 +178,10 @@ async function logout() {
 .account-actions button {
   min-height: 2rem;
   padding: 0.25rem 0.45rem;
-  border: 1px solid #8fb7b2;
+  border: 1px solid var(--control-border);
   border-radius: 5px;
-  background: #f9fbfa;
-  color: #14262e;
+  background: var(--bg);
+  color: var(--text);
   font-size: 0.8rem;
 }
 </style>
