@@ -7,6 +7,7 @@ export interface AiClaim {
 }
 
 export interface AiQueryResult {
+  answer?: string
   claims: AiClaim[]
   confidenceNote?: string
   factsAsOf?: number
@@ -31,6 +32,7 @@ export type AiQueryOutcome =
 export function parseAiQuery(value: unknown): AiQueryResult {
   if (!value || typeof value !== 'object') throw new Error('Invalid AI query result')
   const data = value as {
+    answer?: unknown
     claims?: unknown
     confidence_note?: unknown
     facts_as_of_stream_ms?: unknown
@@ -54,6 +56,7 @@ export function parseAiQuery(value: unknown): AiQueryResult {
     return { field: item.field.trim(), value }
   })
   if (data.status != null && typeof data.status !== 'string') throw new Error('Invalid status')
+  if (data.answer != null && typeof data.answer !== 'string') throw new Error('Invalid answer')
   const timestamp = data.facts_as_of_stream_ms
   if (
     timestamp != null &&
@@ -66,6 +69,7 @@ export function parseAiQuery(value: unknown): AiQueryResult {
   if (data.confidence_note != null && typeof data.confidence_note !== 'string')
     throw new Error('Invalid confidence note')
   return {
+    answer: data.answer?.trim() || undefined,
     claims,
     confidenceNote: data.confidence_note?.trim() || undefined,
     factsAsOf: timestamp ?? undefined,

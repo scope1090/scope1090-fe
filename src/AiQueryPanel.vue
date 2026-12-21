@@ -115,6 +115,10 @@ onUnmounted(() => {
         <p v-if="incompleteNotice(outcome.result.status)" class="notice" role="status">
           {{ incompleteNotice(outcome.result.status) }}
         </p>
+        <template v-if="outcome.result.status === 'completed' && outcome.result.answer">
+          <h3>응답</h3>
+          <p class="query-answer">{{ outcome.result.answer }}</p>
+        </template>
         <h3>확인된 사실</h3>
         <ul v-if="outcome.result.claims.length">
           <li v-for="(claim, index) in outcome.result.claims" :key="index">
@@ -171,6 +175,10 @@ onUnmounted(() => {
 .query-time {
   color: var(--muted);
   font-size: 0.75rem;
+}
+.query-answer {
+  margin: 0;
+  white-space: pre-line;
 }
 .query-confidence {
   margin: 0;

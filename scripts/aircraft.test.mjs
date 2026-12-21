@@ -206,6 +206,7 @@ test('AI result preserves verified claims separately from the confidence note', 
     usage: { input_tokens: 1, output_tokens: 1 },
   }
   assert.deepEqual(parseAiQuery(data), {
+    answer: data.answer,
     claims: [
       { field: 'aircraft_count', value: 48 },
       { field: 'callsign', value: null },
@@ -221,6 +222,9 @@ test('AI result preserves verified claims separately from the confidence note', 
   assert.throws(() => parseAiQuery({ claims: [{ field: 'x', value: { nested: 1 } }] }))
   assert.throws(() => parseAiQuery({ claims: [{ field: 'x', value: Infinity }] }))
   assert.throws(() => parseAiQuery({ claims: [], status: 1 }))
+  assert.equal(parseAiQuery({ claims: [], answer: '  ' }).answer, undefined)
+  assert.equal(parseAiQuery({ claims: [], answer: ' 답 ' }).answer, '답')
+  assert.throws(() => parseAiQuery({ claims: [], answer: 5 }))
   assert.throws(() => parseAiQuery({ ...data, facts_as_of_stream_ms: '123' }))
 })
 
