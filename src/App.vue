@@ -27,6 +27,7 @@ const auth = createAuth({
   },
 })
 const continueToAi = ref(false)
+const aiQuestion = ref('')
 const sessionExpired = ref(false)
 const panel = ref<Panel>()
 const now = ref(Date.now())
@@ -263,6 +264,7 @@ onUnmounted(() => {
       />
       <AiQueryPanel
         v-else-if="panel === 'ai'"
+        v-model="aiQuestion"
         :auth="auth"
         @unauthorized="requireLogin"
         @close="panel = undefined"

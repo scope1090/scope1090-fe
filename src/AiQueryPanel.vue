@@ -9,7 +9,7 @@ import { apiBase, mockMode } from './useAircraftStream'
 const props = defineProps<{ auth: Auth }>()
 const emit = defineEmits<{ close: []; unauthorized: [] }>()
 const example = '현재 추적 중인 항공기는 몇 대야?'
-const question = ref('')
+const question = defineModel<string>({ default: '' })
 const submitted = ref('')
 const pending = ref(false)
 const outcome = shallowRef<AiQueryOutcome>()
@@ -22,6 +22,7 @@ const errorMessages = {
   cancelled: '질의를 취소했습니다.',
   invalid: '질문을 입력하거나 500자 이내로 줄여 주세요.',
   unauthorized: '로그인이 필요합니다.',
+  forbidden: 'AI 질의를 사용할 권한이 없습니다.',
   error: '질의 응답을 불러오지 못했습니다.',
 }
 
