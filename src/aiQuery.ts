@@ -16,7 +16,15 @@ export interface AiQueryResult {
 export type AiQueryOutcome =
   | { kind: 'ready'; result: AiQueryResult }
   | {
-      kind: 'limited' | 'unavailable' | 'disabled' | 'timeout' | 'cancelled' | 'invalid' | 'error'
+      kind:
+        | 'limited'
+        | 'unavailable'
+        | 'disabled'
+        | 'timeout'
+        | 'cancelled'
+        | 'invalid'
+        | 'unauthorized'
+        | 'error'
     }
 
 export function parseAiQuery(value: unknown): AiQueryResult {
@@ -69,6 +77,7 @@ export async function requestAiQuery(
   question: string,
   cancellation: AbortSignal,
   timeoutMs = aiQueryTimeoutMs,
+  accessToken?: string,
 ): Promise<AiQueryOutcome> {
   const text = question.trim()
   if (!text || text.length > aiQuestionLimit) return { kind: 'invalid' }
@@ -77,11 +86,15 @@ export async function requestAiQuery(
   try {
     const response = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(accessToken ? { Authorization: 'Bearer ' + accessToken } : {}),
+      },
       body: JSON.stringify({ question: text }),
       signal,
     })
     signal.throwIfAborted()
+    if (response.status === 401) return { kind: 'unauthorized' }
     if (response.status === 429) return { kind: 'limited' }
     if (response.status === 503) return { kind: 'unavailable' }
     if (response.status === 404) return { kind: 'disabled' }

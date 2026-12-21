@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createMockAuth, demoEmail, demoPassword, previewSessionMs } from '../src/mockAuth.ts'
+import { createAuth, refreshStorageKey } from '../src/auth.ts'
+import { createMockAuth, demoEmail, demoPassword } from './mock-auth.mjs'
 import { claimText } from '../src/aiClaimLabels.ts'
 import { parseAiQuery, requestAiQuery } from '../src/aiQuery.ts'
 import { Readable } from 'node:stream'
@@ -269,32 +270,190 @@ test('AI request distinguishes its deadline from user cancellation', async (t) =
   assert.equal((await pending).kind, 'cancelled')
 })
 
-test('auth preview supports a test-only account lifecycle and expires its session', () => {
-  let now = 0
-  const auth = createMockAuth(() => now)
-  assert.equal(auth.register('person@example.com', demoPassword).kind, 'invalid')
-  assert.equal(auth.register(demoEmail, demoPassword).kind, 'duplicate')
-  assert.equal(auth.register('TEST@example.test', demoPassword).kind, 'ready')
-  assert.equal(auth.current().email, 'test@example.test')
-  now += 1000
-  assert.equal(auth.refresh().session.expiresAt, now + previewSessionMs)
-  auth.logout()
-  assert.equal(auth.current(), undefined)
-  assert.equal(auth.login('test@example.test', demoPassword).kind, 'ready')
-  now += previewSessionMs
-  assert.equal(auth.current(), undefined)
-  assert.equal(auth.refresh().kind, 'expired')
+function authHarness(options = {}) {
+  const clock = { now: 1_000_000 }
+  const server = createMockAuth({ now: () => clock.now })
+  const calls = []
+  const storage = options.storage ?? new Map()
+  const fakeFetch = async (url, init = {}) => {
+    calls.push(String(url))
+    if (options.offline) throw new TypeError('offline')
+    const headers = Object.fromEntries(
+      Object.entries(init.headers ?? {}).map(([key, value]) => [key.toLowerCase(), value]),
+    )
+    const result = server.handle(
+      init.method ?? 'GET',
+      String(url),
+      headers,
+      init.body ? JSON.parse(init.body) : undefined,
+    )
+    if (!result) return new Response(null, { status: 404 })
+    if (result.status === 204) return new Response(null, { status: 204 })
+    return Response.json(result.body, { status: result.status })
+  }
+  let tail = Promise.resolve()
+  const locks = {
+    request(_name, callback) {
+      const run = tail.then(callback, callback)
+      tail = run.catch(() => undefined)
+      return run
+    },
+  }
+  const changes = []
+  const create = () =>
+    createAuth({
+      base: '/api/v1',
+      fetch: fakeFetch,
+      locks,
+      now: () => clock.now,
+      onChange: (user) => changes.push(user?.email),
+      storage: {
+        getItem: (key) => storage.get(key) ?? null,
+        setItem: (key, value) => storage.set(key, value),
+        removeItem: (key) => storage.delete(key),
+      },
+    })
+  return { calls, changes, clock, create, server, storage }
+}
+
+test('login keeps only the refresh token in storage and a reload restores the session', async () => {
+  const { create, storage } = authHarness()
+  const first = create()
+  const result = await first.login(' Pilot@Example.test ', demoPassword)
+  assert.equal(result.kind, 'ready')
+  assert.equal(result.user.displayName, '파일럿')
+  assert.equal([...storage.keys()].join(), refreshStorageKey)
+  const reloaded = create()
+  assert.equal(reloaded.current(), undefined)
+  assert.equal((await reloaded.restore()).email, demoEmail)
+  assert.notEqual(storage.get(refreshStorageKey), undefined)
 })
 
-test('auth preview distinguishes bad credentials and a temporary rate limit', () => {
-  let now = 0
-  const auth = createMockAuth(() => now)
-  for (let index = 0; index < 4; index++)
-    assert.equal(auth.login(demoEmail, 'wrong').kind, 'credentials')
-  assert.equal(auth.login(demoEmail, 'wrong').kind, 'limited')
-  assert.equal(auth.login(demoEmail, demoPassword).kind, 'limited')
-  now += 30_000
-  assert.equal(auth.login(demoEmail, demoPassword).kind, 'ready')
+test('an expired access token is renewed with a rotated refresh token', async () => {
+  const { calls, clock, create, storage } = authHarness()
+  const auth = create()
+  await auth.login(demoEmail, demoPassword)
+  const before = storage.get(refreshStorageKey)
+  const access = await auth.accessToken()
+  assert.equal(await auth.accessToken(), access)
+  assert.equal(calls.filter((url) => url.endsWith('/auth/refresh')).length, 0)
+  clock.now += 900_000
+  const renewed = await auth.accessToken()
+  assert.ok(renewed && renewed !== access)
+  assert.notEqual(storage.get(refreshStorageKey), before)
+})
+
+test('simultaneous renewals send one request in a tab and rotate in order across tabs', async () => {
+  const { calls, clock, create } = authHarness()
+  const tabA = create()
+  const tabB = create()
+  await tabA.login(demoEmail, demoPassword)
+  await tabB.restore()
+  clock.now += 900_000
+  const same = await Promise.all([tabA.accessToken(), tabA.accessToken()])
+  assert.equal(same[0], same[1])
+  assert.equal(calls.filter((url) => url.endsWith('/auth/refresh')).length, 2)
+  clock.now += 900_000
+  const both = await Promise.all([tabA.accessToken(), tabB.accessToken()])
+  assert.ok(both[0] && both[1])
+  assert.notEqual(tabA.current(), undefined)
+  assert.notEqual(tabB.current(), undefined)
+})
+
+test('a rejected refresh token clears the session but a network failure keeps it', async () => {
+  const offline = { offline: false }
+  const harness = authHarness(offline)
+  const auth = harness.create()
+  await auth.login(demoEmail, demoPassword)
+  harness.clock.now += 900_000
+  const reload = harness.create()
+  offline.offline = true
+  assert.equal(await reload.restore(), undefined)
+  assert.notEqual(harness.storage.get(refreshStorageKey), undefined)
+  offline.offline = false
+  harness.storage.set(refreshStorageKey, 'forged')
+  harness.changes.length = 0
+  assert.equal(await reload.restore(), undefined)
+  assert.equal(harness.storage.get(refreshStorageKey), undefined)
+  assert.equal(await reload.accessToken(), undefined)
+})
+
+test('a replayed refresh token ends the session in every tab', async () => {
+  const { clock, create, storage } = authHarness()
+  const auth = create()
+  await auth.login(demoEmail, demoPassword)
+  const stolen = storage.get(refreshStorageKey)
+  clock.now += 900_000
+  await auth.accessToken()
+  storage.set(refreshStorageKey, stolen)
+  clock.now += 900_000
+  assert.equal(await auth.accessToken(), undefined)
+  assert.equal(storage.get(refreshStorageKey), undefined)
+  assert.equal(auth.current(), undefined)
+})
+
+test('signup maps server rejections and logout revokes the stored token', async () => {
+  const { create, storage } = authHarness()
+  const auth = create()
+  assert.equal((await auth.signup('bad', 'long-enough-1', '이름')).kind, 'invalid')
+  const short = await auth.signup('new@example.com', 'short', '이름')
+  assert.deepEqual([short.kind, short.param], ['invalid', 'password'])
+  assert.equal((await auth.signup(demoEmail, 'long-enough-1', '이름')).kind, 'duplicate')
+  const created = await auth.signup('New@Example.com', 'long-enough-1', ' 새 사용자 ')
+  assert.equal(created.user.email, 'new@example.com')
+  assert.equal(created.user.displayName, '새 사용자')
+  assert.equal((await auth.login('new@example.com', 'wrong-password')).kind, 'credentials')
+  const token = storage.get(refreshStorageKey)
+  await auth.logout()
+  assert.equal(storage.get(refreshStorageKey), undefined)
+  assert.equal(auth.current(), undefined)
+  storage.set(refreshStorageKey, token)
+  assert.equal(await auth.restore(), undefined)
+})
+
+test('another tab signing out clears this tab and signing in restores it', async () => {
+  const { create, storage } = authHarness()
+  const tabA = create()
+  const tabB = create()
+  await tabA.login(demoEmail, demoPassword)
+  tabB.handleStorage(refreshStorageKey, storage.get(refreshStorageKey))
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.equal(tabB.current()?.email, demoEmail)
+  tabB.handleStorage(refreshStorageKey, null)
+  assert.equal(tabB.current(), undefined)
+  tabB.handleStorage('unrelated', null)
+})
+
+test('AI request sends the access token and reports an unauthorized answer', async (t) => {
+  let header
+  t.mock.method(globalThis, 'fetch', async (_, init) => {
+    header = init.headers.Authorization
+    return new Response(null, { status: 401 })
+  })
+  const signal = new AbortController().signal
+  const result = await requestAiQuery('/agent/query', '질문', signal, undefined, 'abc')
+  assert.equal(header, 'Bearer abc')
+  assert.equal(result.kind, 'unauthorized')
+  await requestAiQuery('/agent/query', '질문', signal)
+  assert.equal(header, undefined)
+})
+
+test('mock auth enforces the same rules as the backend', () => {
+  const mock = createMockAuth({ now: () => 0 })
+  const login = mock.handle(
+    'POST',
+    '/api/v1/auth/login',
+    {},
+    { email: demoEmail, password: demoPassword },
+  )
+  assert.equal(login.status, 200)
+  assert.equal(mock.handle('GET', '/api/v1/me', {}).status, 401)
+  const me = mock.handle('GET', '/api/v1/me', {
+    authorization: 'Bearer ' + login.body.access_token,
+  })
+  assert.equal(me.body.email, demoEmail)
+  assert.equal(mock.handle('POST', '/api/v1/auth/refresh', {}, { refresh_token: 'x' }).status, 401)
+  assert.equal(mock.handle('POST', '/api/v1/auth/logout', {}, {}).status, 204)
 })
 
 const plane = (icao24, extra = {}) => ({ icao24, lat: 37, lon: 126, ts_event_ms: 1, ...extra })

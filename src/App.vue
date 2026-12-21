@@ -5,8 +5,8 @@ import AircraftSearch from './AircraftSearch.vue'
 import EventPanel from './EventPanel.vue'
 import AirportTrafficPanel from './AirportTrafficPanel.vue'
 import AiQueryPanel from './AiQueryPanel.vue'
-import AuthPreviewPanel from './AuthPreviewPanel.vue'
-import { createMockAuth, type PreviewSession } from './mockAuth'
+import AuthPanel from './AuthPanel.vue'
+import { createAuth, type AuthUser } from './auth'
 import type { FlightEvent } from './flightEvents'
 import { useAircraftTrack } from './useAircraftTrack'
 import type { Aircraft, Bounds } from './aircraft'
@@ -19,11 +19,13 @@ const aiQuery = mockMode || import.meta.env.VITE_AI_QUERY === 'on'
 const map = ref<InstanceType<typeof MapView>>()
 const altitude = ref(0)
 type Panel = 'events' | 'traffic' | 'ai' | 'auth'
-const auth =
-  import.meta.env.DEV && mockMode && new URLSearchParams(location.search).get('auth') === 'mock'
-    ? createMockAuth()
-    : undefined
-const session = ref<PreviewSession>()
+const user = ref<AuthUser>()
+const auth = createAuth({
+  base: apiBase,
+  onChange: (value) => {
+    user.value = value
+  },
+})
 const continueToAi = ref(false)
 const sessionExpired = ref(false)
 const panel = ref<Panel>()
@@ -90,20 +92,17 @@ function closeAuth() {
   panel.value = undefined
 }
 
-function updateSession(value?: PreviewSession) {
-  session.value = value
+watch(user, (value) => {
   if (!value) return
   sessionExpired.value = false
-  if (continueToAi.value) {
+  if (continueToAi.value && panel.value === 'auth') {
     continueToAi.value = false
     panel.value = 'ai'
   }
-}
+})
 
-function openAi() {
-  if (auth && !auth.current()) {
-    sessionExpired.value = Boolean(session.value) || sessionExpired.value
-    session.value = undefined
+async function openAi() {
+  if (panel.value !== 'ai' && !auth.current() && !(await auth.restore())) {
     continueToAi.value = true
     panel.value = 'auth'
     select()
@@ -112,22 +111,16 @@ function openAi() {
   togglePanel('ai')
 }
 
-watch(session, (value, _, cleanup) => {
-  if (!value) return
-  const timer = window.setTimeout(
-    () => {
-      if (auth?.current()) return
-      session.value = undefined
-      sessionExpired.value = true
-      if (panel.value === 'ai') {
-        continueToAi.value = true
-        panel.value = 'auth'
-      }
-    },
-    Math.max(0, value.expiresAt - Date.now()),
-  )
-  cleanup(() => window.clearTimeout(timer))
-})
+async function requireLogin() {
+  await auth.logout()
+  sessionExpired.value = true
+  continueToAi.value = true
+  panel.value = 'auth'
+}
+
+function syncAuth(event: StorageEvent) {
+  auth.handleStorage(event.key, event.newValue)
+}
 
 function togglePanel(next: Panel) {
   continueToAi.value = false
@@ -169,11 +162,16 @@ function measure(value: number | undefined, unit: string) {
 }
 
 onMounted(() => {
+  void auth.restore()
+  window.addEventListener('storage', syncAuth)
   timer = window.setInterval(() => {
     now.value = Date.now()
   }, 1000)
 })
-onUnmounted(() => window.clearInterval(timer))
+onUnmounted(() => {
+  window.clearInterval(timer)
+  window.removeEventListener('storage', syncAuth)
+})
 </script>
 
 <template>
@@ -211,13 +209,12 @@ onUnmounted(() => window.clearInterval(timer))
           AI 질의
         </button>
         <button
-          v-if="auth"
           type="button"
           class="reset"
           :aria-pressed="panel === 'auth'"
           @click="togglePanel('auth')"
         >
-          {{ session ? '모의 계정' : '테스트 로그인' }}
+          {{ user ? user.displayName : '로그인' }}
         </button>
         <label class="altitude">
           <span>최저 고도</span>
@@ -256,16 +253,20 @@ onUnmounted(() => window.clearInterval(timer))
         @select="focusAircraft"
         @close="panel = undefined"
       />
-      <AuthPreviewPanel
-        v-else-if="panel === 'auth' && auth"
+      <AuthPanel
+        v-else-if="panel === 'auth'"
         :auth="auth"
-        :session="session"
+        :user="user"
         :required="continueToAi"
         :expired="sessionExpired"
-        @session="updateSession"
         @close="closeAuth"
       />
-      <AiQueryPanel v-else-if="panel === 'ai'" @close="panel = undefined" />
+      <AiQueryPanel
+        v-else-if="panel === 'ai'"
+        :auth="auth"
+        @unauthorized="requireLogin"
+        @close="panel = undefined"
+      />
       <aside v-else-if="selectedId" class="details" aria-label="항공기 상세">
         <div class="details-heading">
           <div>
