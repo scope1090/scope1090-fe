@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import type { Auth, AuthResult, AuthUser } from './auth'
+import { ref, watch } from 'vue'
+import type { AccountResult, Auth, AuthResult, AuthUser } from './auth'
 import { mockMode } from './useAircraftStream'
 
 const props = defineProps<{
@@ -10,12 +10,16 @@ const props = defineProps<{
   expired: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
+const accountManage = mockMode || import.meta.env.VITE_ACCOUNT_MANAGE === 'on'
 const mode = ref<'login' | 'register'>('login')
 const email = ref('')
 const password = ref('')
 const displayName = ref('')
 const feedback = ref('')
 const pending = ref(false)
+const view = ref<'show' | 'edit' | 'withdraw'>('show')
+const nameDraft = ref('')
+const withdrawPassword = ref('')
 const passwordMin = 10
 const passwordMaxBytes = 72
 const nameMax = 50
@@ -24,11 +28,14 @@ const messages = {
   credentials: '이메일 또는 비밀번호를 다시 확인하세요.',
   limited: '시도 횟수가 많습니다. 잠시 후 다시 시도하세요.',
   unavailable: '서버에 연결하지 못했습니다. 잠시 후 다시 시도하세요.',
+  password: '비밀번호가 맞지 않습니다.',
+  unauthorized: '세션이 만료됐습니다. 다시 로그인하세요.',
 }
+const nameProblem = `표시 이름은 1~${nameMax}자로 입력하세요.`
 const invalidParams: Record<string, string> = {
   email: '이메일 형식을 확인하세요.',
   password: `비밀번호는 ${passwordMin}자 이상, ${passwordMaxBytes}바이트 이하여야 합니다.`,
-  display_name: `표시 이름은 1~${nameMax}자로 입력하세요.`,
+  display_name: nameProblem,
 }
 
 function localProblem() {
@@ -78,6 +85,78 @@ async function logout() {
   await props.auth.logout()
   feedback.value = '로그아웃했습니다.'
 }
+
+function describeAccount(result: AccountResult) {
+  if (result.kind === 'ready') return ''
+  if (result.kind === 'invalid')
+    return (result.param && invalidParams[result.param]) || '입력한 내용을 확인하세요.'
+  return messages[result.kind]
+}
+
+function startEdit() {
+  nameDraft.value = props.user?.displayName ?? ''
+  feedback.value = ''
+  view.value = 'edit'
+}
+
+function startWithdraw() {
+  withdrawPassword.value = ''
+  feedback.value = ''
+  view.value = 'withdraw'
+}
+
+function cancel() {
+  view.value = 'show'
+  withdrawPassword.value = ''
+  feedback.value = ''
+}
+
+async function saveName() {
+  if (pending.value) return
+  const name = nameDraft.value.trim()
+  if (!name || name.length > nameMax) {
+    feedback.value = nameProblem
+    return
+  }
+  if (name === props.user?.displayName) {
+    cancel()
+    return
+  }
+  pending.value = true
+  feedback.value = ''
+  const result = await props.auth.updateName(name)
+  pending.value = false
+  if (result.kind === 'ready') {
+    view.value = 'show'
+    feedback.value = '표시 이름을 변경했습니다.'
+  } else feedback.value = describeAccount(result)
+}
+
+async function withdraw() {
+  if (pending.value) return
+  if (!withdrawPassword.value) {
+    feedback.value = messages.password
+    return
+  }
+  pending.value = true
+  feedback.value = ''
+  const result = await props.auth.deleteAccount(withdrawPassword.value)
+  pending.value = false
+  withdrawPassword.value = ''
+  if (result.kind === 'ready') {
+    view.value = 'show'
+    email.value = ''
+    feedback.value = '탈퇴했습니다. 계정이 삭제됐습니다.'
+  } else feedback.value = describeAccount(result)
+}
+
+watch(
+  () => props.user?.id,
+  () => {
+    view.value = 'show'
+    withdrawPassword.value = ''
+  },
+)
 </script>
 
 <template>
@@ -100,11 +179,54 @@ async function logout() {
         </div>
         <div>
           <dt>이메일</dt>
-          <dd>{{ user.email }}</dd>
+          <dd>{{ user.email }} <small class="fixed">변경 불가</small></dd>
         </div>
       </dl>
-      <div class="account-actions">
+      <form v-if="view === 'edit'" class="aviation-filters account-form" @submit.prevent="saveName">
+        <label
+          >표시 이름
+          <input
+            v-model="nameDraft"
+            type="text"
+            :maxlength="nameMax"
+            required
+            autocomplete="nickname"
+          />
+        </label>
+        <p class="notice">이메일은 변경할 수 없습니다. 표시 이름은 1~{{ nameMax }}자입니다.</p>
+        <div class="account-actions">
+          <button type="submit" :disabled="pending">저장</button>
+          <button type="button" :disabled="pending" @click="cancel">취소</button>
+        </div>
+      </form>
+      <form
+        v-else-if="view === 'withdraw'"
+        class="aviation-filters account-form"
+        @submit.prevent="withdraw"
+      >
+        <p class="notice" role="alert">
+          탈퇴하면 계정이 삭제되고 되돌릴 수 없습니다. 계속하려면 비밀번호를 입력하세요.
+        </p>
+        <label
+          >비밀번호
+          <input
+            v-model="withdrawPassword"
+            type="password"
+            required
+            autocomplete="current-password"
+          />
+        </label>
+        <div class="account-actions">
+          <button type="submit" class="danger" :disabled="pending">탈퇴하기</button>
+          <button type="button" :disabled="pending" @click="cancel">취소</button>
+        </div>
+      </form>
+      <div v-else class="account-actions">
+        <button v-if="accountManage" type="button" @click="startEdit">표시 이름 수정</button>
         <button type="button" @click="logout">로그아웃</button>
+        <button v-if="accountManage" type="button" class="danger" @click="startWithdraw">
+          회원 탈퇴
+        </button>
       </div>
     </template>
     <template v-else>
@@ -174,6 +296,15 @@ async function logout() {
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.65rem;
+}
+.fixed {
+  margin-left: 0.35rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+.account-actions button.danger {
+  border-color: var(--err);
+  color: var(--err);
 }
 .account-actions button {
   min-height: 2rem;

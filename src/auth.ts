@@ -13,6 +13,11 @@ export type AuthFailure = 'invalid' | 'duplicate' | 'credentials' | 'limited' | 
 
 export type AuthResult = { kind: 'ready'; user: AuthUser } | { kind: AuthFailure; param?: string }
 
+export type AccountResult =
+  | { kind: 'ready'; user?: AuthUser }
+  | { kind: 'invalid'; param?: string }
+  | { kind: 'password' | 'unauthorized' | 'limited' | 'unavailable' }
+
 export interface TokenStorage {
   getItem(key: string): string | null
   setItem(key: string, value: string): void
@@ -75,6 +80,15 @@ async function errorParam(response: Response) {
     const body = (await response.json()) as { error?: { details?: { param?: unknown } } }
     const param = body.error?.details?.param
     return typeof param === 'string' ? param : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function errorCode(response: Response) {
+  try {
+    const body = (await response.clone().json()) as { error?: { code?: unknown } }
+    return typeof body.error?.code === 'string' ? body.error.code : undefined
   } catch {
     return undefined
   }
@@ -255,6 +269,65 @@ export function createAuth(options: AuthOptions) {
     return login(email, password)
   }
 
+  async function send(method: string, path: string, token: string, body: unknown) {
+    try {
+      return await request(base + path, {
+        method,
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify(body),
+      })
+    } catch {
+      return undefined
+    }
+  }
+
+  async function expired(response: Response | undefined) {
+    return response?.status === 401 && (await errorCode(response)) === 'UNAUTHORIZED'
+  }
+
+  async function authed(method: string, path: string, body: unknown) {
+    let token = await accessToken()
+    if (!token) return user && storedRefresh() ? undefined : 'unauthorized'
+    let response = await send(method, path, token, body)
+    if (await expired(response)) {
+      token = await accessToken(true)
+      if (!token) return 'unauthorized'
+      response = await send(method, path, token, body)
+      if (await expired(response)) return 'unauthorized'
+    }
+    return response
+  }
+
+  async function accountFailure(response: Response | 'unauthorized' | undefined) {
+    if (response === 'unauthorized') return { kind: 'unauthorized' } as const
+    if (!response) return { kind: 'unavailable' } as const
+    if (response.status === 400)
+      return { kind: 'invalid', param: await errorParam(response) } as const
+    if (response.status === 401)
+      return {
+        kind: (await errorCode(response)) === 'INVALID_CREDENTIALS' ? 'password' : 'unauthorized',
+      } as const
+    if (response.status === 429) return { kind: 'limited' } as const
+    return { kind: 'unavailable' } as const
+  }
+
+  async function updateName(displayName: string): Promise<AccountResult> {
+    const response = await authed('PATCH', '/me', { display_name: displayName.trim() })
+    if (response === 'unauthorized' || !response?.ok) return accountFailure(response)
+    const updated = parseUser(await readJson(response))
+    if (!updated) return { kind: 'unavailable' }
+    setUser(updated)
+    return { kind: 'ready', user: updated }
+  }
+
+  async function deleteAccount(password: string): Promise<AccountResult> {
+    if (!password) return { kind: 'password' }
+    const response = await authed('DELETE', '/me', { password })
+    if (response === 'unauthorized' || !response?.ok) return accountFailure(response)
+    clearSession()
+    return { kind: 'ready' }
+  }
+
   async function logout() {
     const token = storedRefresh()
     clearSession()
@@ -273,11 +346,13 @@ export function createAuth(options: AuthOptions) {
   return {
     accessToken,
     current: () => user,
+    deleteAccount,
     handleStorage,
     login,
     logout,
     restore,
     signup,
+    updateName,
   }
 }
 
