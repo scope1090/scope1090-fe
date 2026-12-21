@@ -438,6 +438,12 @@ test('AI request sends the access token and reports an unauthorized answer', asy
   assert.equal(header, undefined)
 })
 
+test('AI request reports a forbidden answer', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 403 }))
+  const result = await requestAiQuery('/agent/query', '질문', new AbortController().signal, undefined, 'abc')
+  assert.equal(result.kind, 'forbidden')
+})
+
 test('mock auth enforces the same rules as the backend', () => {
   const mock = createMockAuth({ now: () => 0 })
   const login = mock.handle(
