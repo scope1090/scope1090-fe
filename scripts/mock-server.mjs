@@ -3,11 +3,13 @@ import { handleMockAgent } from './mock-agent.mjs'
 import { mockAircraftRows } from './mock-aircraft.mjs'
 import { mockEventList } from './mock-events.mjs'
 import { mockAirportTraffic } from './mock-airport-traffic.mjs'
+import { createMockAuth } from './mock-auth.mjs'
 import { WebSocketServer, WebSocket } from 'ws'
 
 const scenario = process.env.SCOPE_MOCK_SCENARIO
 const started = Date.now()
 const rows = mockAircraftRows(process.argv.includes('--load'))
+const auth = createMockAuth({ accessTtlSec: Number(process.env.SCOPE_MOCK_ACCESS_TTL_SEC) || 900 })
 
 function aircraft() {
   const now = Date.now()
@@ -50,9 +52,34 @@ function response(res, status, body) {
   res.end(JSON.stringify(body))
 }
 
+async function readBody(req) {
+  const chunks = []
+  for await (const chunk of req) chunks.push(chunk)
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  } catch {
+    return undefined
+  }
+}
+
+async function handleAuth(req, res, url) {
+  const body = req.method === 'POST' ? await readBody(req) : undefined
+  const result = auth.handle(req.method, url.pathname, req.headers, body)
+  if (!result) return response(res, 404, { error: { code: 'NOT_FOUND', message: 'NOT_FOUND' } })
+  if (result.status === 204) {
+    res.writeHead(204)
+    return res.end()
+  }
+  response(res, result.status, result.body)
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1')
   const failure = (status, code) => response(res, status, { error: { code, message: code } })
+  if (url.pathname === '/api/v1/me' || url.pathname.startsWith('/api/v1/auth/')) {
+    void handleAuth(req, res, url)
+    return
+  }
   if (scenario === 'not-ready' && Date.now() - started < 8000) return failure(503, 'NOT_READY')
   if (url.pathname === '/api/v1/agent/query') {
     void handleMockAgent(req, res, rows.length, scenario, response)

@@ -3,9 +3,11 @@ import { onUnmounted, ref, shallowRef } from 'vue'
 import { claimText } from './aiClaimLabels'
 import { aiQuestionLimit, requestAiQuery, type AiQueryOutcome } from './aiQuery'
 import { eventTime } from './flightEvents'
+import type { Auth } from './auth'
 import { apiBase, mockMode } from './useAircraftStream'
 
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{ auth: Auth }>()
+const emit = defineEmits<{ close: []; unauthorized: [] }>()
 const example = '현재 추적 중인 항공기는 몇 대야?'
 const question = ref('')
 const submitted = ref('')
@@ -19,6 +21,7 @@ const errorMessages = {
   timeout: '30초 안에 응답을 받지 못했습니다. 다시 시도할 수 있습니다.',
   cancelled: '질의를 취소했습니다.',
   invalid: '질문을 입력하거나 500자 이내로 줄여 주세요.',
+  unauthorized: '로그인이 필요합니다.',
   error: '질의 응답을 불러오지 못했습니다.',
 }
 
@@ -43,12 +46,21 @@ async function ask() {
   submitted.value = question.value.trim()
   pending.value = true
   outcome.value = undefined
-  const response = await requestAiQuery(
-    apiBase + '/agent/query',
-    submitted.value,
-    controller.signal,
-  )
+  const send = (token?: string) =>
+    requestAiQuery(apiBase + '/agent/query', submitted.value, controller.signal, undefined, token)
+  let token = await props.auth.accessToken()
+  let response: AiQueryOutcome = token ? await send(token) : { kind: 'unauthorized' }
+  if (response.kind === 'unauthorized' && token && active === controller) {
+    token = await props.auth.accessToken(true)
+    response = token ? await send(token) : response
+  }
   if (active !== controller) return
+  if (response.kind === 'unauthorized') {
+    pending.value = false
+    active = undefined
+    emit('unauthorized')
+    return
+  }
   outcome.value = response
   pending.value = false
   active = undefined
