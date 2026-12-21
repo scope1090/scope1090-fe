@@ -63,7 +63,7 @@ async function readBody(req) {
 }
 
 async function handleAuth(req, res, url) {
-  const body = req.method === 'POST' ? await readBody(req) : undefined
+  const body = ['POST', 'PATCH', 'DELETE'].includes(req.method) ? await readBody(req) : undefined
   const result = auth.handle(req.method, url.pathname, req.headers, body)
   if (!result) return response(res, 404, { error: { code: 'NOT_FOUND', message: 'NOT_FOUND' } })
   if (result.status === 204) {

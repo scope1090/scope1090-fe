@@ -91,21 +91,53 @@ export function createMockAuth({ now = Date.now, accessTtlSec = 900 } = {}) {
     return { status: 204 }
   }
 
-  function me(headers) {
+  function authUser(headers) {
     const header = headers.authorization ?? ''
     const entry = header.startsWith('Bearer ')
       ? accessTokens.get(header.slice(7).trim())
       : undefined
-    const user =
-      entry && entry.expiresAt > now() && [...users.values()].find((u) => u.id === entry.userId)
+    return entry && entry.expiresAt > now()
+      ? [...users.values()].find((u) => u.id === entry.userId)
+      : undefined
+  }
+
+  function me(headers) {
+    const user = authUser(headers)
     return user ? { status: 200, body: view(user) } : failure(401, 'UNAUTHORIZED')
+  }
+
+  function updateMe(headers, body) {
+    const user = authUser(headers)
+    if (!user) return failure(401, 'UNAUTHORIZED')
+    if (!body || typeof body !== 'object') return failure(400, 'INVALID_PARAMETER', 'body')
+    const name = typeof body.display_name === 'string' ? body.display_name.trim() : ''
+    if (!name || name.length > 50) return failure(400, 'INVALID_PARAMETER', 'display_name')
+    user.displayName = name
+    return { status: 200, body: view(user) }
+  }
+
+  function deleteMe(headers, body) {
+    const user = authUser(headers)
+    if (!user) return failure(401, 'UNAUTHORIZED')
+    if (!body || typeof body !== 'object') return failure(400, 'INVALID_PARAMETER', 'body')
+    if (user.password !== body.password) return failure(401, 'INVALID_CREDENTIALS')
+    users.delete(user.email)
+    for (const [key, entry] of accessTokens) if (entry.userId === user.id) accessTokens.delete(key)
+    for (const [key, entry] of refreshTokens)
+      if (entry.userId === user.id) refreshTokens.delete(key)
+    return { status: 204 }
   }
 
   addUser(demoEmail, demoPassword, '파일럿')
 
   return {
     handle(method, pathname, headers, body) {
-      if (pathname === '/api/v1/me' && method === 'GET') return me(headers)
+      if (pathname === '/api/v1/me') {
+        if (method === 'GET') return me(headers)
+        if (method === 'PATCH') return updateMe(headers, body)
+        if (method === 'DELETE') return deleteMe(headers, body)
+        return undefined
+      }
       if (method !== 'POST') return undefined
       const routes = { signup, login, refresh, logout }
       const route = /^\/api\/v1\/auth\/(signup|login|refresh|logout)$/.exec(pathname)

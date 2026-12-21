@@ -611,3 +611,79 @@ test('only the latest selection reports its detail', async () => {
   assert.deepEqual(await fast, { aircraft: plane('71be02') })
   assert.equal(await slow, undefined)
 })
+
+test('updating the display name trims it, refreshes the user, and keeps the email', async () => {
+  const { changes, create } = authHarness()
+  const auth = create()
+  await auth.login(demoEmail, demoPassword)
+  const result = await auth.updateName('  새 이름  ')
+  assert.equal(result.kind, 'ready')
+  assert.equal(result.user.displayName, '새 이름')
+  assert.equal(result.user.email, demoEmail)
+  assert.equal(auth.current().displayName, '새 이름')
+  assert.equal(changes.at(-1), demoEmail)
+  const reloaded = create()
+  assert.equal((await reloaded.restore()).displayName, '새 이름')
+})
+
+test('updating the display name rejects empty and overlong names without changing it', async () => {
+  const { create } = authHarness()
+  const auth = create()
+  await auth.login(demoEmail, demoPassword)
+  assert.deepEqual(await auth.updateName('   '), { kind: 'invalid', param: 'display_name' })
+  assert.deepEqual(await auth.updateName('가'.repeat(51)), {
+    kind: 'invalid',
+    param: 'display_name',
+  })
+  assert.equal(auth.current().displayName, '파일럿')
+  assert.equal((await auth.updateName('가'.repeat(50))).kind, 'ready')
+})
+
+test('updating after the access token expired rotates the refresh token first', async () => {
+  const { calls, clock, create } = authHarness()
+  const auth = create()
+  await auth.login(demoEmail, demoPassword)
+  clock.now += 16 * 60 * 1000
+  assert.equal((await auth.updateName('이름')).kind, 'ready')
+  assert.ok(calls.includes('/api/v1/auth/refresh'))
+})
+
+test('account changes without a session report unauthorized', async () => {
+  const { create } = authHarness()
+  const auth = create()
+  assert.deepEqual(await auth.updateName('이름'), { kind: 'unauthorized' })
+  assert.deepEqual(await auth.deleteAccount(demoPassword), { kind: 'unauthorized' })
+})
+
+test('deleting the account needs the right password and then ends every credential', async () => {
+  const { create, storage } = authHarness()
+  const auth = create()
+  await auth.login(demoEmail, demoPassword)
+  const oldRefresh = storage.get(refreshStorageKey)
+  assert.deepEqual(await auth.deleteAccount(''), { kind: 'password' })
+  assert.deepEqual(await auth.deleteAccount('wrong-password'), { kind: 'password' })
+  assert.equal(auth.current().email, demoEmail)
+  assert.notEqual(storage.get(refreshStorageKey), undefined)
+
+  assert.deepEqual(await auth.deleteAccount(demoPassword), { kind: 'ready' })
+  assert.equal(auth.current(), undefined)
+  assert.equal(storage.get(refreshStorageKey), undefined)
+  assert.equal((await auth.login(demoEmail, demoPassword)).kind, 'credentials')
+
+  storage.set(refreshStorageKey, oldRefresh)
+  assert.equal(await create().restore(), undefined)
+  assert.equal(storage.get(refreshStorageKey), undefined)
+
+  assert.equal((await auth.signup(demoEmail, demoPassword, '새 파일럿')).kind, 'ready')
+})
+
+test('deleting the account keeps the session when the server is unreachable', async () => {
+  const options = {}
+  const { create, storage } = authHarness(options)
+  const auth = create()
+  await auth.login(demoEmail, demoPassword)
+  options.offline = true
+  assert.deepEqual(await auth.deleteAccount(demoPassword), { kind: 'unavailable' })
+  assert.equal(auth.current().email, demoEmail)
+  assert.notEqual(storage.get(refreshStorageKey), undefined)
+})
