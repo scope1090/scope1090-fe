@@ -22,7 +22,7 @@ const container = ref<HTMLElement>()
 const error = ref('')
 const hover = ref<{ id: string; x: number; y: number }>()
 const center: [number, number] = [127.8, 36.5]
-const defaultStyle = 'https://demotiles.maplibre.org/style.json'
+const defaultStyle = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
 let map: MapLibre | undefined
 let overlay: MapLibreOverlay | undefined
 let animation = 0
@@ -137,7 +137,7 @@ function render(now: number) {
         id: 'aircraft-track',
         data: props.trackPaths,
         getPath: (path) => path,
-        getColor: [29, 88, 186, 225],
+        getColor: [34, 214, 233, 225],
         getWidth: 3,
         widthUnits: 'pixels',
       }),
@@ -145,7 +145,7 @@ function render(now: number) {
         id: 'aircraft-track-point',
         data: trackPoints,
         getPosition: (point) => point,
-        getFillColor: [29, 88, 186, 225],
+        getFillColor: [34, 214, 233, 225],
         getRadius: 4,
         radiusUnits: 'pixels',
       }),
@@ -159,7 +159,7 @@ function render(now: number) {
         getAngle: ({ item }) => -(item.aircraft.track_deg ?? 0),
         getPixelOffset: ({ offset }) => offset,
         getSize: 34,
-        getColor: [16, 40, 46, 255],
+        getColor: [241, 245, 249, 255],
         updateTriggers: { getPosition: displayTime },
       }),
       new IconLayer({
@@ -173,11 +173,7 @@ function render(now: number) {
         getSize: ({ aircraft }) => (aircraft.icao24 === selected ? 34 : 25),
         getColor: ({ aircraft }) => {
           const color: [number, number, number] =
-            aircraft.icao24 === selected
-              ? [13, 67, 220]
-              : aircraft.quality === 'SUSPECT'
-                ? [163, 70, 7]
-                : [4, 100, 107]
+            aircraft.icao24 === selected ? [34, 214, 233] : [203, 213, 225]
           return [...color, aircraft.stale ? 120 : 255]
         },
         updateTriggers: { getPosition: displayTime, getColor: [selected], getSize: [selected] },
@@ -200,7 +196,7 @@ function render(now: number) {
         updateTriggers: { getPosition: displayTime },
         getPixelOffset: () => [9, -9],
         getSize: 13,
-        getColor: [221, 108, 17, 255],
+        getColor: [251, 191, 36, 255],
       }),
     ],
   })
@@ -335,8 +331,8 @@ defineExpose({ reset, focusAircraft })
   position: absolute;
   right: 0.65rem;
   top: 0.65rem;
-  background: #10282e;
-  color: #fff;
+  background: var(--header);
+  color: var(--text);
   border-radius: 6px;
   padding: 0.35rem 0.55rem;
   font-size: 0.75rem;

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import logo from './assets/scope1090-logo.png'
 import MapView from './MapView.vue'
 import AircraftSearch from './AircraftSearch.vue'
 import EventPanel from './EventPanel.vue'
@@ -179,7 +180,7 @@ onUnmounted(() => {
   <main class="workspace">
     <header class="header">
       <div class="identity">
-        <span class="brand-mark" aria-hidden="true">↗</span>
+        <img class="brand-logo" :src="logo" alt="" width="32" height="32" />
         <h1>scope1090</h1>
       </div>
       <div class="header-controls">
@@ -273,7 +274,7 @@ onUnmounted(() => {
         <div class="details-heading">
           <div>
             <p>항공기 상세</p>
-            <h2>{{ current?.callsign || selectedId.toUpperCase() }}</h2>
+            <h2 class="callsign">{{ current?.callsign || selectedId.toUpperCase() }}</h2>
           </div>
           <button aria-label="상세 닫기" class="close" @click="select()">×</button>
         </div>
@@ -342,9 +343,15 @@ onUnmounted(() => {
       </aside>
     </div>
     <footer class="statusbar">
-      <span class="connection" :class="{ live: status === '실시간' }" role="status">{{
-        status
-      }}</span>
+      <span
+        class="connection"
+        :class="{
+          live: status === '실시간',
+          error: status === '재연결 중' || status === '지도 범위 오류',
+        }"
+        role="status"
+        >{{ status }}</span
+      >
       <span>표시 {{ number.format(count) }}대</span>
       <span v-if="truncated" class="warning">표시 상한 도달</span>
       <span v-if="freezeTime !== undefined">이전 데이터</span>
