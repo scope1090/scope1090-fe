@@ -179,7 +179,13 @@ test('agent mock grounds known counts and leaves unsupported questions unverifie
   assert.equal(unsupported.body.status, 'unverified')
   assert.equal(unsupported.body.facts_as_of_stream_ms, undefined)
   assert.equal((await mockQuestion(' ')).status, 400)
-  assert.equal((await mockQuestion('현재 항공기는 몇 대?', 'agent-rate-limit')).status, 429)
+  const minuteLimit = await mockQuestion('현재 항공기는 몇 대?', 'agent-rate-limit')
+  assert.equal(minuteLimit.status, 429)
+  assert.equal(minuteLimit.body.error.message, 'too many agent requests')
+  const dailyLimit = await mockQuestion('현재 항공기는 몇 대?', 'agent-daily-limit')
+  assert.equal(dailyLimit.status, 429)
+  assert.equal(dailyLimit.body.error.code, 'RATE_LIMITED')
+  assert.equal(dailyLimit.body.error.message, 'daily agent request limit exceeded')
   assert.equal((await mockQuestion('현재 항공기는 몇 대?', 'agent-not-ready')).status, 503)
 })
 
@@ -248,6 +254,30 @@ test('AI request posts the question and distinguishes server errors', async (t) 
   assert.equal((await ask()).kind, 'disabled')
   assert.equal(fetch.mock.callCount(), 4)
   assert.equal((await requestAiQuery('/agent/query', ' ', controller.signal)).kind, 'invalid')
+})
+
+test('AI request tells the daily limit apart from other 429 responses', async (t) => {
+  let reply = () => new Response(null, { status: 429 })
+  t.mock.method(globalThis, 'fetch', async () => reply())
+  const controller = new AbortController()
+  const ask = async () =>
+    (await requestAiQuery('/api/v1/agent/query', '항공기는 몇 대?', controller.signal)).kind
+  const limited = (message) =>
+    new Response(JSON.stringify({ error: { code: 'RATE_LIMITED', message } }), { status: 429 })
+  reply = () => limited('daily agent request limit exceeded')
+  assert.equal(await ask(), 'dailyLimit')
+  reply = () => limited('too many agent requests')
+  assert.equal(await ask(), 'limited')
+  reply = () => limited('something else')
+  assert.equal(await ask(), 'limited')
+  reply = () => new Response(null, { status: 429 })
+  assert.equal(await ask(), 'limited')
+  reply = () => new Response('not json', { status: 429 })
+  assert.equal(await ask(), 'limited')
+  reply = () => new Response('null', { status: 429 })
+  assert.equal(await ask(), 'limited')
+  reply = () => Response.json({ error: { message: 5 } }, { status: 429 })
+  assert.equal(await ask(), 'limited')
 })
 
 test('AI request distinguishes its deadline from user cancellation', async (t) => {

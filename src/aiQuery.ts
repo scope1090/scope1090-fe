@@ -19,6 +19,7 @@ export type AiQueryOutcome =
   | {
       kind:
         | 'limited'
+        | 'dailyLimit'
         | 'unavailable'
         | 'disabled'
         | 'timeout'
@@ -77,6 +78,17 @@ export function parseAiQuery(value: unknown): AiQueryResult {
   }
 }
 
+const dailyLimitMessage = 'daily agent request limit exceeded'
+
+async function isDailyLimit(response: Response) {
+  try {
+    const body = (await response.json()) as { error?: { message?: unknown } } | null
+    return body?.error?.message === dailyLimitMessage
+  } catch {
+    return false
+  }
+}
+
 export async function requestAiQuery(
   endpoint: string,
   question: string,
@@ -101,7 +113,8 @@ export async function requestAiQuery(
     signal.throwIfAborted()
     if (response.status === 401) return { kind: 'unauthorized' }
     if (response.status === 403) return { kind: 'forbidden' }
-    if (response.status === 429) return { kind: 'limited' }
+    if (response.status === 429)
+      return { kind: (await isDailyLimit(response)) ? 'dailyLimit' : 'limited' }
     if (response.status === 503) return { kind: 'unavailable' }
     if (response.status === 404) return { kind: 'disabled' }
     if (response.status === 400) return { kind: 'invalid' }

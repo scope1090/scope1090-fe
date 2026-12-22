@@ -22,7 +22,8 @@ export function mockAgentAnswer(question, count, now) {
 }
 
 export async function handleMockAgent(req, res, count, scenario, respond) {
-  const failure = (status, code) => respond(res, status, { error: { code, message: code } })
+  const failure = (status, code, message = code) =>
+    respond(res, status, { error: { code, message } })
   if (req.method !== 'POST') return failure(405, 'METHOD_NOT_ALLOWED')
   req.setEncoding('utf8')
   let body = ''
@@ -34,7 +35,10 @@ export async function handleMockAgent(req, res, count, scenario, respond) {
     const data = JSON.parse(body)
     const question = typeof data?.question === 'string' ? data.question.trim() : ''
     if (!question || question.length > 500) return failure(400, 'INVALID_PARAMETER')
-    if (scenario === 'agent-rate-limit') return failure(429, 'RATE_LIMITED')
+    if (scenario === 'agent-rate-limit')
+      return failure(429, 'RATE_LIMITED', 'too many agent requests')
+    if (scenario === 'agent-daily-limit')
+      return failure(429, 'RATE_LIMITED', 'daily agent request limit exceeded')
     if (scenario === 'agent-not-ready') return failure(503, 'NOT_READY')
     if (scenario === 'agent-timeout') {
       const timer = setTimeout(
