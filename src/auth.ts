@@ -345,6 +345,7 @@ export function createAuth(options: AuthOptions) {
 
   return {
     accessToken,
+    authorized: authed,
     current: () => user,
     deleteAccount,
     handleStorage,

@@ -64,7 +64,7 @@ async function readBody(req) {
 
 async function handleAuth(req, res, url) {
   const body = ['POST', 'PATCH', 'DELETE'].includes(req.method) ? await readBody(req) : undefined
-  const result = auth.handle(req.method, url.pathname, req.headers, body)
+  const result = auth.handle(req.method, url.pathname + url.search, req.headers, body)
   if (!result) return response(res, 404, { error: { code: 'NOT_FOUND', message: 'NOT_FOUND' } })
   if (result.status === 204) {
     res.writeHead(204)
@@ -76,7 +76,11 @@ async function handleAuth(req, res, url) {
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1')
   const failure = (status, code) => response(res, status, { error: { code, message: code } })
-  if (url.pathname === '/api/v1/me' || url.pathname.startsWith('/api/v1/auth/')) {
+  if (
+    url.pathname === '/api/v1/me' ||
+    url.pathname.startsWith('/api/v1/auth/') ||
+    url.pathname.startsWith('/api/v1/watch-items')
+  ) {
     void handleAuth(req, res, url)
     return
   }
