@@ -14,7 +14,7 @@
     "mock:web": "vite --mode mock",
     "lint": "eslint src vite.config.ts",
     "format": "prettier --write src vite.config.ts scripts .github/workflows",
-    "test": "node --experimental-strip-types --test scripts/aircraft.test.mjs scripts/theme.test.mjs",
+    "test": "node --experimental-strip-types --test scripts/aircraft.test.mjs scripts/theme.test.mjs scripts/password.test.mjs",
     "dev:load": "run-p mock:load web:load",
     "mock:load": "node scripts/mock-server.mjs --load",
     "web:load": "vite --mode load"
