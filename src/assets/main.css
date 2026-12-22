@@ -22,8 +22,10 @@
   --warn: #fbbf24;
   --err: #fb7185;
   --shadow: #00000066;
-  --icon-filter: var(--icon-filter);
-  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --icon-filter: invert(1);
+  --font-mono:
+    'IBM Plex Mono', 'Pretendard Variable', Pretendard, ui-monospace, 'Cascadia Mono', Consolas,
+    monospace;
   font-family: 'Pretendard Variable', Pretendard, 'Malgun Gothic', system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -294,9 +296,6 @@ dd {
   background: var(--panel);
   border-top: 1px solid var(--line);
   font-size: 0.76rem;
-}
-.statusbar > span:not(.connection):not(.source) {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 .connection {
@@ -481,4 +480,20 @@ dd {
 .row-actions button {
   min-height: 1.8rem;
   font-size: 0.78rem;
+}
+
+.ai-icon {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  margin-right: 0.3rem;
+  vertical-align: -0.2em;
+  background: currentColor;
+  -webkit-mask: url('./scope1090-ai-sparkle.png') center / contain no-repeat;
+  mask: url('./scope1090-ai-sparkle.png') center / contain no-repeat;
+}
+.panel-description {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
 }

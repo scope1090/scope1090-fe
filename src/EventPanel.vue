@@ -49,11 +49,16 @@ function apply() {
 </script>
 
 <template>
-  <aside class="details" aria-label="항공 이벤트">
+  <aside class="details" aria-label="운항 이벤트">
     <div class="details-heading">
-      <h2>항공 이벤트</h2>
-      <button type="button" class="close" aria-label="이벤트 닫기" @click="emit('close')">×</button>
+      <h2>운항 이벤트</h2>
+      <button type="button" class="close" aria-label="운항 이벤트 닫기" @click="emit('close')">
+        ×
+      </button>
     </div>
+    <p class="panel-description">
+      이륙·착륙, 공항 구역 출입, 비상 신호, 급강하, 신호 소실을 자동 감지한 기록입니다.
+    </p>
     <form class="aviation-filters" @submit.prevent="apply">
       <label
         >이벤트 유형

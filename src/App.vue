@@ -213,7 +213,7 @@ onUnmounted(() => {
           :aria-pressed="panel === 'events'"
           @click="togglePanel('events')"
         >
-          이벤트
+          운항 이벤트
         </button>
         <button
           type="button"
@@ -227,10 +227,11 @@ onUnmounted(() => {
           v-if="aiQuery"
           type="button"
           class="reset"
+          aria-label="AI 질의"
           :aria-pressed="panel === 'ai'"
           @click="openAi"
         >
-          AI 질의
+          <span class="ai-icon" aria-hidden="true"></span>AI
         </button>
         <button
           v-if="watchItems"
@@ -262,7 +263,7 @@ onUnmounted(() => {
             :aria-valuetext="altitudeText"
           />
         </div>
-        <button class="reset" @click="map?.reset()">초기 위치</button>
+        <button class="reset" @click="map?.reset()">기본 위치로</button>
         <ThemeMenu />
       </div>
     </header>

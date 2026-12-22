@@ -48,11 +48,11 @@ onUnmounted(() => {
       aria-controls="theme-menu-panel"
       @click="open = !open"
     >
-      화면 설정
+      테마
     </button>
     <div v-if="open" id="theme-menu-panel" class="theme-popover">
       <fieldset>
-        <legend>화면 설정</legend>
+        <legend>테마</legend>
         <p class="theme-current">현재: {{ summary }}</p>
         <label v-for="item in themeModes" :key="item.mode">
           <input
