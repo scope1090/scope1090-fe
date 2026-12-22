@@ -32,7 +32,7 @@ function setMode(next: ThemeMode) {
 function revertMode() {
   mode.value = previousMode.value
   saveThemeMode(mode.value)
-  error.value = '지도 스타일을 불러오지 못해 이전 화면 설정으로 되돌렸습니다.'
+  error.value = '지도 스타일을 불러오지 못해 이전 테마로 되돌렸습니다.'
   window.clearTimeout(errorTimer)
   errorTimer = window.setTimeout(clearError, 8000)
 }

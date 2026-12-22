@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import type { AccountResult, Auth, AuthResult, AuthUser } from './auth'
 import { mockMode } from './useAircraftStream'
+import { passwordProblem, passwordRuleText } from './passwordRule'
 
 const props = defineProps<{
   auth: Auth
@@ -20,8 +21,6 @@ const pending = ref(false)
 const view = ref<'show' | 'edit' | 'withdraw'>('show')
 const nameDraft = ref('')
 const withdrawPassword = ref('')
-const passwordMin = 10
-const passwordMaxBytes = 72
 const nameMax = 50
 const messages = {
   duplicate: '이미 가입된 이메일입니다.',
@@ -31,20 +30,17 @@ const messages = {
   password: '비밀번호가 맞지 않습니다.',
   unauthorized: '세션이 만료됐습니다. 다시 로그인하세요.',
 }
-const nameProblem = `표시 이름은 1~${nameMax}자로 입력하세요.`
+const nameProblem = `닉네임은 1~${nameMax}자로 입력하세요.`
 const invalidParams: Record<string, string> = {
   email: '이메일 형식을 확인하세요.',
-  password: `비밀번호는 ${passwordMin}자 이상, ${passwordMaxBytes}바이트 이하여야 합니다.`,
+  password: passwordRuleText,
   display_name: nameProblem,
 }
 
 function localProblem() {
   if (mode.value === 'login') return ''
-  if (
-    password.value.length < passwordMin ||
-    new TextEncoder().encode(password.value).length > passwordMaxBytes
-  )
-    return invalidParams.password
+  const weak = passwordProblem(password.value)
+  if (weak) return weak
   const name = displayName.value.trim()
   if (!name || name.length > nameMax) return invalidParams.display_name
   return ''
@@ -72,6 +68,7 @@ async function submit() {
       : await props.auth.signup(email.value, password.value, displayName.value)
   pending.value = false
   password.value = ''
+  if (result.kind === 'ready') email.value = ''
   feedback.value = describe(result)
 }
 
@@ -83,6 +80,7 @@ function switchMode(next: typeof mode.value) {
 
 async function logout() {
   await props.auth.logout()
+  email.value = ''
   feedback.value = '로그아웃했습니다.'
 }
 
@@ -128,7 +126,7 @@ async function saveName() {
   pending.value = false
   if (result.kind === 'ready') {
     view.value = 'show'
-    feedback.value = '표시 이름을 변경했습니다.'
+    feedback.value = '닉네임을 변경했습니다.'
   } else feedback.value = describeAccount(result)
 }
 
@@ -174,7 +172,7 @@ watch(
     <template v-if="user">
       <dl>
         <div>
-          <dt>표시 이름</dt>
+          <dt>닉네임</dt>
           <dd>{{ user.displayName }}</dd>
         </div>
         <div>
@@ -184,7 +182,7 @@ watch(
       </dl>
       <form v-if="view === 'edit'" class="aviation-filters account-form" @submit.prevent="saveName">
         <label
-          >표시 이름
+          >닉네임
           <input
             v-model="nameDraft"
             type="text"
@@ -193,7 +191,7 @@ watch(
             autocomplete="nickname"
           />
         </label>
-        <p class="notice">이메일은 변경할 수 없습니다. 표시 이름은 1~{{ nameMax }}자입니다.</p>
+        <p class="notice">이메일은 변경할 수 없습니다. 닉네임은 1~{{ nameMax }}자입니다.</p>
         <div class="account-actions">
           <button type="submit" :disabled="pending">저장</button>
           <button type="button" :disabled="pending" @click="cancel">취소</button>
@@ -223,7 +221,7 @@ watch(
         </div>
       </form>
       <div v-else class="account-actions">
-        <button v-if="accountManage" type="button" @click="startEdit">표시 이름 수정</button>
+        <button v-if="accountManage" type="button" @click="startEdit">닉네임 수정</button>
         <button type="button" @click="logout">로그아웃</button>
         <button v-if="accountManage" type="button" class="danger" @click="startWithdraw">
           회원 탈퇴
@@ -248,7 +246,7 @@ watch(
           />
         </label>
         <label v-if="mode === 'register'"
-          >표시 이름
+          >닉네임
           <input
             v-model="displayName"
             type="text"
@@ -267,13 +265,13 @@ watch(
           />
         </label>
         <p v-if="mode === 'register'" class="notice">
-          비밀번호는 {{ passwordMin }}자 이상 {{ passwordMaxBytes }}바이트 이하로 입력하세요.
+          {{ passwordRuleText }}
         </p>
         <p v-if="mockMode" class="notice">
           모의 서버 예시 계정: pilot@example.test / scope1090-demo
         </p>
         <button type="submit" :disabled="pending">
-          {{ mode === 'login' ? '로그인' : '가입하고 로그인' }}
+          {{ mode === 'login' ? '로그인' : '회원가입' }}
         </button>
       </form>
       <div class="account-actions">
@@ -304,18 +302,5 @@ watch(
   margin-left: 0.35rem;
   color: var(--muted);
   font-size: 0.72rem;
-}
-.account-actions button.danger {
-  border-color: var(--err);
-  color: var(--err);
-}
-.account-actions button {
-  min-height: 2rem;
-  padding: 0.25rem 0.45rem;
-  border: 1px solid var(--control-border);
-  border-radius: 5px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 0.8rem;
 }
 </style>

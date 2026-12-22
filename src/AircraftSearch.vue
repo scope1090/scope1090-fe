@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { apiBase } from './useAircraftStream'
 
 interface SearchResult {
@@ -66,6 +66,24 @@ function choose(result: SearchResult) {
   open.value = false
 }
 
+async function submit() {
+  const q = query.value.trim()
+  open.value = true
+  if (q.length < 2) {
+    status.value = '2자 이상 입력하세요.'
+    return
+  }
+  const [only] = results.value
+  if (results.value.length === 1 && only) {
+    choose(only)
+    return
+  }
+  if (results.value.length > 1) {
+    await nextTick()
+    list.value?.querySelector('button')?.focus()
+  }
+}
+
 function dismiss() {
   field.value?.focus()
   open.value = false
@@ -79,19 +97,22 @@ function close(event: FocusEvent) {
 
 <template>
   <div class="search" @focusout="close" @keydown.esc="dismiss">
-    <input
-      ref="field"
-      v-model="query"
-      aria-label="콜사인 또는 ICAO24 검색"
-      placeholder="콜사인 / ICAO24"
-      maxlength="8"
-      autocomplete="off"
-      @focus="open = true"
-      @input="open = true"
-      @keydown.down.prevent="list?.querySelector('button')?.focus()"
-      @keydown.enter.prevent="results[0] && choose(results[0])"
-    />
-    <div v-if="open && query.trim().length >= 2" class="search-results">
+    <div class="search-field">
+      <input
+        ref="field"
+        v-model="query"
+        aria-label="콜사인 또는 ICAO24 검색"
+        placeholder="콜사인·ICAO24로 검색하세요"
+        maxlength="8"
+        autocomplete="off"
+        @focus="open = true"
+        @input="open = true"
+        @keydown.down.prevent="list?.querySelector('button')?.focus()"
+        @keydown.enter.prevent="submit"
+      />
+      <button type="button" class="reset" @click="submit">검색</button>
+    </div>
+    <div v-if="open && (query.trim().length >= 2 || status)" class="search-results">
       <p v-if="status" role="status">{{ status }}</p>
       <ul v-else-if="results.length" ref="list">
         <li v-for="result in results" :key="result.icao24">
@@ -109,8 +130,12 @@ function close(event: FocusEvent) {
 .search {
   position: relative;
 }
-.search > input {
-  width: clamp(9rem, 17vw, 14rem);
+.search-field {
+  display: flex;
+  gap: 0.4rem;
+}
+.search-field > input {
+  width: clamp(12rem, 22vw, 17rem);
   padding: 0.5rem 0.65rem;
   border: 1px solid var(--control-border);
   border-radius: 6px;
