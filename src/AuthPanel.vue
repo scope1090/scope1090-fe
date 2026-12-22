@@ -303,17 +303,4 @@ watch(
   color: var(--muted);
   font-size: 0.72rem;
 }
-.account-actions button.danger {
-  border-color: var(--err);
-  color: var(--err);
-}
-.account-actions button {
-  min-height: 2rem;
-  padding: 0.25rem 0.45rem;
-  border: 1px solid var(--control-border);
-  border-radius: 5px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 0.8rem;
-}
 </style>

@@ -261,20 +261,6 @@ onMounted(load)
   align-items: center;
   margin-top: 0.3rem;
 }
-.row-actions button {
-  min-height: 1.8rem;
-  padding: 0.2rem 0.45rem;
-  border: 1px solid var(--control-border);
-  border-radius: 5px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 0.78rem;
-  text-decoration: none;
-}
-.row-actions button.danger {
-  border-color: var(--err);
-  color: var(--err);
-}
 .confirm {
   color: var(--err);
   font-size: 0.78rem;

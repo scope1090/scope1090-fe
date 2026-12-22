@@ -11,6 +11,8 @@
   --accent: #22d6e9;
   --control-border: color-mix(in srgb, var(--muted) 55%, transparent);
   --hover: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  --btn-border: var(--control-border);
+  --btn-hover: var(--hover);
   color-scheme: dark;
 }
 :root {
@@ -38,6 +40,7 @@
   --warn: #b45309;
   --err: #be123c;
   --shadow: #14223829;
+  --control-border: #7a8699;
   --icon-filter: none;
   color-scheme: light;
 }
@@ -116,13 +119,72 @@ h1 {
   font-weight: 600;
 }
 .reset,
-.map-error button {
-  border: 1px solid var(--control-border);
-  border-radius: 6px;
+.map-error button,
+.track-controls button,
+.aviation-filters button,
+.watch-add,
+.account-actions button,
+.row-actions button,
+.query-result button,
+.notice button {
+  border: 1px solid var(--btn-border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  transition:
+    border-color 0.12s,
+    background-color 0.12s;
+}
+.reset {
   padding: 0.45rem 0.65rem;
   background: transparent;
   color: inherit;
-  white-space: nowrap;
+}
+.reset:not(:disabled):hover,
+.map-error button:not(:disabled):hover,
+.track-controls button:not(:disabled):hover,
+.aviation-filters button:not(:disabled):hover,
+.watch-add:not(:disabled):hover,
+.account-actions button:not(:disabled):hover,
+.row-actions button:not(:disabled):hover,
+.query-result button:not(:disabled):hover,
+.notice button:not(:disabled):hover {
+  border-color: var(--accent);
+  background: var(--btn-hover);
+}
+.reset:disabled,
+.map-error button:disabled,
+.track-controls button:disabled,
+.aviation-filters button:disabled,
+.watch-add:disabled,
+.account-actions button:disabled,
+.row-actions button:disabled,
+.query-result button:disabled,
+.notice button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+:is(.aviation-filters, .row-actions) button[type='submit'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+:is(.aviation-filters, .row-actions) button[type='submit']:not(:disabled):hover {
+  border-color: color-mix(in srgb, var(--accent) 82%, var(--text));
+  background: color-mix(in srgb, var(--accent) 82%, var(--text));
+}
+.account-actions button.danger,
+.row-actions button.danger {
+  border-color: var(--err);
+  color: var(--err);
+}
+.account-actions button.danger:not(:disabled):hover,
+.row-actions button.danger:not(:disabled):hover {
+  border-color: var(--err);
+  background: color-mix(in srgb, var(--err) 14%, var(--panel));
 }
 .body {
   display: flex;
@@ -300,14 +362,20 @@ dd {
 .track-controls button {
   min-height: 2rem;
   margin-left: 0.25rem;
+}
+.track-controls select {
   border: 1px solid var(--control-border);
   border-radius: 5px;
   background: var(--bg);
   color: inherit;
   font: inherit;
 }
+.track-controls button {
+  padding: 0.25rem 0.65rem;
+}
 
-.reset[aria-pressed='true'] {
+.reset[aria-pressed='true'],
+.reset[aria-pressed='true']:not(:disabled):hover {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--bg);
@@ -325,8 +393,7 @@ dd {
   color: var(--muted);
 }
 .aviation-filters input,
-.aviation-filters select,
-.aviation-filters button {
+.aviation-filters select {
   width: 100%;
   min-height: 2rem;
   padding: 0.25rem 0.4rem;
@@ -337,7 +404,8 @@ dd {
   font: inherit;
 }
 .aviation-filters button {
-  width: auto;
+  min-height: 2rem;
+  padding: 0.25rem 0.65rem;
   justify-self: start;
   font-size: 0.8rem;
 }
@@ -356,7 +424,8 @@ dd {
   border-radius: 6px;
   font-size: 0.82rem;
 }
-.aviation-rows button {
+.aviation-rows li > button,
+.aviation-rows strong > button {
   justify-self: start;
   color: var(--accent);
   text-decoration: underline;
@@ -398,11 +467,18 @@ dd {
 .watch-add {
   min-height: 2rem;
   margin: 0.75rem 0 0;
-  padding: 0.25rem 0.6rem;
-  border: 1px solid var(--control-border);
-  border-radius: 5px;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
+  padding: 0.25rem 0.65rem;
   font-size: 0.8rem;
+}
+.account-actions button,
+.row-actions button,
+.query-result button,
+.notice button {
+  min-height: 2rem;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.8rem;
+}
+.row-actions button {
+  min-height: 1.8rem;
+  font-size: 0.78rem;
 }
