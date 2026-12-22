@@ -6,7 +6,7 @@ import { mockMode } from './useAircraftStream'
 const props = defineProps<{
   auth: Auth
   user?: AuthUser
-  required: boolean
+  required?: 'ai' | 'watch'
   expired: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
@@ -230,7 +230,9 @@ watch(
       </div>
     </template>
     <template v-else>
-      <p v-if="required && !expired" class="notice" role="status">AI 질의를 열려면 로그인하세요.</p>
+      <p v-if="required && !expired" class="notice" role="status">
+        {{ required === 'watch' ? '관심 항공기를' : 'AI 질의를' }} 열려면 로그인하세요.
+      </p>
       <p v-if="expired" class="notice" role="status">세션이 만료됐습니다. 다시 로그인하세요.</p>
       <form class="aviation-filters account-form" @submit.prevent="submit">
         <label

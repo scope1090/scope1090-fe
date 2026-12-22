@@ -7,6 +7,7 @@ import EventPanel from './EventPanel.vue'
 import AirportTrafficPanel from './AirportTrafficPanel.vue'
 import AiQueryPanel from './AiQueryPanel.vue'
 import AuthPanel from './AuthPanel.vue'
+import WatchPanel from './WatchPanel.vue'
 import { createAuth, type AuthUser } from './auth'
 import type { FlightEvent } from './flightEvents'
 import { useAircraftTrack } from './useAircraftTrack'
@@ -17,9 +18,10 @@ import { sourceCredits } from './sourceCredits'
 
 const importSource = import.meta.env.VITE_DATA_SOURCE
 const aiQuery = mockMode || import.meta.env.VITE_AI_QUERY === 'on'
+const watchItems = mockMode || import.meta.env.VITE_WATCH_ITEMS === 'on'
 const map = ref<InstanceType<typeof MapView>>()
 const altitude = ref(0)
-type Panel = 'events' | 'traffic' | 'ai' | 'auth'
+type Panel = 'events' | 'traffic' | 'ai' | 'auth' | 'watch'
 const user = ref<AuthUser>()
 const auth = createAuth({
   base: apiBase,
@@ -27,7 +29,8 @@ const auth = createAuth({
     user.value = value
   },
 })
-const continueToAi = ref(false)
+const continueTo = ref<'ai' | 'watch'>()
+const watchPrefill = ref('')
 const aiQuestion = ref('')
 const sessionExpired = ref(false)
 const panel = ref<Panel>()
@@ -90,22 +93,22 @@ function showEvent(event: FlightEvent) {
 }
 
 function closeAuth() {
-  continueToAi.value = false
+  continueTo.value = undefined
   panel.value = undefined
 }
 
 watch(user, (value) => {
   if (!value) return
   sessionExpired.value = false
-  if (continueToAi.value && panel.value === 'auth') {
-    continueToAi.value = false
-    panel.value = 'ai'
+  if (continueTo.value && panel.value === 'auth') {
+    panel.value = continueTo.value
+    continueTo.value = undefined
   }
 })
 
 async function openAi() {
   if (panel.value !== 'ai' && !auth.current() && !(await auth.restore())) {
-    continueToAi.value = true
+    continueTo.value = 'ai'
     panel.value = 'auth'
     select()
     return
@@ -113,10 +116,25 @@ async function openAi() {
   togglePanel('ai')
 }
 
+async function openWatch(icao24 = '') {
+  watchPrefill.value = icao24
+  if (panel.value !== 'watch' && !auth.current() && !(await auth.restore())) {
+    continueTo.value = 'watch'
+    panel.value = 'auth'
+    select()
+    return
+  }
+  if (icao24) {
+    continueTo.value = undefined
+    panel.value = 'watch'
+    select()
+  } else togglePanel('watch')
+}
+
 async function requireLogin() {
   await auth.logout()
   sessionExpired.value = true
-  continueToAi.value = true
+  continueTo.value = panel.value === 'watch' ? 'watch' : 'ai'
   panel.value = 'auth'
 }
 
@@ -125,7 +143,7 @@ function syncAuth(event: StorageEvent) {
 }
 
 function togglePanel(next: Panel) {
-  continueToAi.value = false
+  continueTo.value = undefined
   panel.value = panel.value === next ? undefined : next
   if (panel.value) select()
 }
@@ -211,6 +229,15 @@ onUnmounted(() => {
           AI 질의
         </button>
         <button
+          v-if="watchItems"
+          type="button"
+          class="reset"
+          :aria-pressed="panel === 'watch'"
+          @click="openWatch()"
+        >
+          관심 항공기
+        </button>
+        <button
           type="button"
           class="reset"
           :aria-pressed="panel === 'auth'"
@@ -259,9 +286,17 @@ onUnmounted(() => {
         v-else-if="panel === 'auth'"
         :auth="auth"
         :user="user"
-        :required="continueToAi"
+        :required="continueTo"
         :expired="sessionExpired"
         @close="closeAuth"
+      />
+      <WatchPanel
+        v-else-if="panel === 'watch'"
+        :auth="auth"
+        :prefill="watchPrefill"
+        @unauthorized="requireLogin"
+        @select="showAircraft"
+        @close="panel = undefined"
       />
       <AiQueryPanel
         v-else-if="panel === 'ai'"
@@ -324,6 +359,9 @@ onUnmounted(() => {
             </dd>
           </div>
         </dl>
+        <button v-if="watchItems" type="button" class="watch-add" @click="openWatch(selectedId)">
+          관심 항공기에 담기
+        </button>
         <section class="track-controls" aria-label="과거 항적">
           <h3>과거 항적</h3>
           <label

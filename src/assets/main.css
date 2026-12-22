@@ -365,3 +365,15 @@ dd {
 .map-shell .maplibregl-ctrl-attrib-button {
   filter: invert(1);
 }
+
+.watch-add {
+  min-height: 2rem;
+  margin: 0.75rem 0 0;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--control-border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+}
