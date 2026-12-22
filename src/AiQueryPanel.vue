@@ -83,12 +83,15 @@ onUnmounted(() => {
     <div class="details-heading">
       <div>
         <p v-if="mockMode">모의 데이터</p>
-        <h2>AI 질의</h2>
+        <h2>AI</h2>
       </div>
       <button type="button" class="close" aria-label="AI 질의 닫기" @click="emit('close')">
         ×
       </button>
     </div>
+    <p class="panel-description">
+      추적 중인 항공기, 운항 이벤트, 공항 통행량에 대해 질문해 보세요.
+    </p>
     <form class="aviation-filters query-form" @submit.prevent="ask">
       <label
         >항공 데이터 질문
@@ -99,8 +102,12 @@ onUnmounted(() => {
           placeholder="현재 추적 중인 항공기는 몇 대야?"
         />
       </label>
-      <button type="button" :disabled="pending" @click="question = example">예시 질문 사용</button>
-      <button type="submit" :disabled="pending || !question.trim()">질문하기</button>
+      <div class="query-actions">
+        <button type="button" :disabled="pending" @click="question = example">
+          예시 질문 사용
+        </button>
+        <button type="submit" :disabled="pending || !question.trim()">질문하기</button>
+      </div>
     </form>
     <section v-if="submitted" class="query-result" :aria-busy="pending">
       <p class="submitted-question">{{ submitted }}</p>
@@ -138,10 +145,12 @@ onUnmounted(() => {
 
 <style scoped>
 .query-form {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
 }
-.query-form label {
-  grid-column: 1 / -1;
+.query-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 .query-form textarea {
   width: 100%;

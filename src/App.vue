@@ -107,6 +107,12 @@ watch(user, (value) => {
   }
 })
 
+watch(user, (value) => {
+  if (value || panel.value !== 'ai') return
+  continueTo.value = 'ai'
+  panel.value = 'auth'
+})
+
 async function openAi() {
   if (panel.value !== 'ai' && !auth.current() && !(await auth.restore())) {
     continueTo.value = 'ai'
