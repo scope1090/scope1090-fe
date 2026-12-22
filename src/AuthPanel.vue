@@ -6,7 +6,7 @@ import { mockMode } from './useAircraftStream'
 const props = defineProps<{
   auth: Auth
   user?: AuthUser
-  required: boolean
+  required?: 'ai' | 'watch'
   expired: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
@@ -205,7 +205,8 @@ watch(
         @submit.prevent="withdraw"
       >
         <p class="notice" role="alert">
-          탈퇴하면 계정이 삭제되고 되돌릴 수 없습니다. 계속하려면 비밀번호를 입력하세요.
+          탈퇴하면 계정과 작성한 관심 항공기·메모가 삭제되고 되돌릴 수 없습니다. 계속하려면
+          비밀번호를 입력하세요.
         </p>
         <label
           >비밀번호
@@ -230,7 +231,9 @@ watch(
       </div>
     </template>
     <template v-else>
-      <p v-if="required && !expired" class="notice" role="status">AI 질의를 열려면 로그인하세요.</p>
+      <p v-if="required && !expired" class="notice" role="status">
+        {{ required === 'watch' ? '관심 항공기를' : 'AI 질의를' }} 열려면 로그인하세요.
+      </p>
       <p v-if="expired" class="notice" role="status">세션이 만료됐습니다. 다시 로그인하세요.</p>
       <form class="aviation-filters account-form" @submit.prevent="submit">
         <label

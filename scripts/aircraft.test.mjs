@@ -16,6 +16,7 @@ import { parseTrack, trackNotice, trackWindow } from '../src/aircraftTrack.ts'
 import { intersect, isAircraft, position } from '../src/aircraft.ts'
 import { applyFeedMessage, createFeed } from '../src/aircraftFeed.ts'
 import { loadAircraftDetail } from '../src/aircraftDetail.ts'
+import { createWatchApi, normalizeIcao24, parseWatchItem } from '../src/watchItems.ts'
 
 test('viewport clips to collection bounds and excludes disjoint areas', () => {
   assert.deepEqual(intersect({ min_lat: 31, max_lat: 36, min_lon: 123, max_lon: 129 }), {
@@ -444,7 +445,13 @@ test('AI request sends the access token and reports an unauthorized answer', asy
 
 test('AI request reports a forbidden answer', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 403 }))
-  const result = await requestAiQuery('/agent/query', '질문', new AbortController().signal, undefined, 'abc')
+  const result = await requestAiQuery(
+    '/agent/query',
+    '질문',
+    new AbortController().signal,
+    undefined,
+    'abc',
+  )
   assert.equal(result.kind, 'forbidden')
 })
 
@@ -686,4 +693,59 @@ test('deleting the account keeps the session when the server is unreachable', as
   assert.deepEqual(await auth.deleteAccount(demoPassword), { kind: 'unavailable' })
   assert.equal(auth.current().email, demoEmail)
   assert.notEqual(storage.get(refreshStorageKey), undefined)
+})
+
+test('watch items: add, list with other members hiding the memo, edit, and delete', async () => {
+  const { create } = authHarness()
+  const owner = create()
+  await owner.login(demoEmail, demoPassword)
+  const other = create()
+  await other.signup('other@example.com', 'long-enough-1', '다른회원')
+  const ownerApi = createWatchApi(owner)
+  const otherApi = createWatchApi(other)
+
+  const added = await ownerApi.add('71be1c', '  자주 지나감  ')
+  assert.equal(added.kind, 'ready')
+  assert.equal(added.value.memo, '자주 지나감')
+  assert.equal(added.value.mine, true)
+  assert.equal(added.value.authorName, '파일럿')
+  assert.equal((await ownerApi.add('71be1c', '')).kind, 'duplicate')
+  assert.deepEqual(await ownerApi.add('zzzzzz', ''), { kind: 'invalid', param: 'icao24' })
+
+  const seen = await otherApi.list(false, 0)
+  assert.equal(seen.value.length, 1)
+  assert.equal(seen.value[0].mine, false)
+  assert.equal(seen.value[0].memo, undefined)
+  assert.equal((await otherApi.list(true, 0)).value.length, 0)
+
+  assert.equal((await otherApi.updateMemo(added.value.id, 'x')).kind, 'forbidden')
+  assert.equal((await otherApi.remove(added.value.id)).kind, 'forbidden')
+  const edited = await ownerApi.updateMemo(added.value.id, '')
+  assert.equal(edited.kind, 'ready')
+  assert.equal(edited.value.memo, undefined)
+  assert.equal((await ownerApi.remove(added.value.id)).kind, 'ready')
+  assert.equal((await ownerApi.remove(added.value.id)).kind, 'missing')
+  assert.equal((await ownerApi.list(false, 0)).value.length, 0)
+})
+
+test('watch items without a session report unauthorized', async () => {
+  const { create } = authHarness()
+  const api = createWatchApi(create())
+  assert.deepEqual(await api.list(false, 0), { kind: 'unauthorized' })
+})
+
+test('watch item parsing accepts the contract and rejects malformed rows', () => {
+  const row = {
+    id: 1,
+    icao24: '71be1c',
+    created_ms: 1,
+    updated_ms: 2,
+    mine: false,
+    author: { id: 3, display_name: '이름' },
+  }
+  assert.equal(parseWatchItem(row).authorName, '이름')
+  assert.throws(() => parseWatchItem({ ...row, icao24: 'ZZZ' }))
+  assert.throws(() => parseWatchItem({ ...row, author: undefined }))
+  assert.equal(normalizeIcao24(' 71BE1C '), '71be1c')
+  assert.equal(normalizeIcao24('71be'), undefined)
 })
