@@ -128,7 +128,7 @@ function close(event: FocusEvent) {
   color: var(--text);
   border: 1px solid var(--line);
   border-radius: 6px;
-  box-shadow: 0 2px 12px #00000066;
+  box-shadow: 0 2px 12px var(--shadow);
 }
 .search-results p {
   margin: 0;

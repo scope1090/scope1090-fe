@@ -9,6 +9,8 @@ import { intersect, position, type Bounds, type Observation } from './aircraft'
 
 import type { TrackPath } from './aircraftTrack'
 import { loadMode } from './useAircraftStream'
+import { mapThemes } from './theme'
+import { useTheme } from './useTheme'
 
 const props = defineProps<{
   observations: Map<string, Observation>
@@ -22,7 +24,10 @@ const container = ref<HTMLElement>()
 const error = ref('')
 const hover = ref<{ id: string; x: number; y: number }>()
 const center: [number, number] = [127.8, 36.5]
-const defaultStyle = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
+const { theme, revertMode } = useTheme()
+let appliedTheme = theme.value
+let styleOverride = false
+let switching = false
 let map: MapLibre | undefined
 let overlay: MapLibreOverlay | undefined
 let animation = 0
@@ -126,6 +131,7 @@ function render(now: number) {
         now - received < 10000,
     )
   const selected = props.selectedId
+  const palette = mapThemes[theme.value]
   const getPosition = (item: Observation) => position(item, displayTime)
   const outlined = selected
     ? values.find(({ aircraft }) => aircraft.icao24 === selected)
@@ -137,7 +143,7 @@ function render(now: number) {
         id: 'aircraft-track',
         data: props.trackPaths,
         getPath: (path) => path,
-        getColor: [34, 214, 233, 225],
+        getColor: [...palette.selected, 225],
         getWidth: 3,
         widthUnits: 'pixels',
       }),
@@ -145,7 +151,7 @@ function render(now: number) {
         id: 'aircraft-track-point',
         data: trackPoints,
         getPosition: (point) => point,
-        getFillColor: [34, 214, 233, 225],
+        getFillColor: [...palette.selected, 225],
         getRadius: 4,
         radiusUnits: 'pixels',
       }),
@@ -159,7 +165,7 @@ function render(now: number) {
         getAngle: ({ item }) => -(item.aircraft.track_deg ?? 0),
         getPixelOffset: ({ offset }) => offset,
         getSize: 34,
-        getColor: [241, 245, 249, 255],
+        getColor: [...palette.outline, 255],
         updateTriggers: { getPosition: displayTime },
       }),
       new IconLayer({
@@ -172,11 +178,14 @@ function render(now: number) {
         getAngle: ({ aircraft }) => -(aircraft.track_deg ?? 0),
         getSize: ({ aircraft }) => (aircraft.icao24 === selected ? 34 : 25),
         getColor: ({ aircraft }) => {
-          const color: [number, number, number] =
-            aircraft.icao24 === selected ? [34, 214, 233] : [203, 213, 225]
+          const color = aircraft.icao24 === selected ? palette.selected : palette.plane
           return [...color, aircraft.stale ? 120 : 255]
         },
-        updateTriggers: { getPosition: displayTime, getColor: [selected], getSize: [selected] },
+        updateTriggers: {
+          getPosition: displayTime,
+          getColor: [selected, theme.value],
+          getSize: [selected],
+        },
         pickable: true,
         onHover: ({ object, x, y }) => {
           hover.value = object ? { id: object.aircraft.icao24, x, y } : undefined
@@ -196,13 +205,19 @@ function render(now: number) {
         updateTriggers: { getPosition: displayTime },
         getPixelOffset: () => [9, -9],
         getSize: 13,
-        getColor: [251, 191, 36, 255],
+        getColor: [...palette.suspect, 255],
       }),
     ],
   })
 }
+watch(theme, (next) => {
+  if (!map || styleOverride || next === appliedTheme) return
+  appliedTheme = next
+  switching = true
+  map.setStyle(mapThemes[next].style)
+})
 watch(
-  () => [props.revision, props.selectedId, props.freezeTime, props.trackPaths],
+  () => [props.revision, props.selectedId, props.freezeTime, props.trackPaths, theme.value],
   () => {
     dirty = true
   },
@@ -233,12 +248,18 @@ function reset() {
 function start() {
   if (!container.value || map) return
   error.value = ''
-  let style = defaultStyle
+  let style = mapThemes[theme.value].style
+  appliedTheme = theme.value
+  styleOverride = false
   try {
-    const override = new URL(new URLSearchParams(location.search).get('style') || defaultStyle)
-    if (override.protocol === 'https:') style = override.href
+    const requested = new URLSearchParams(location.search).get('style')
+    const override = requested ? new URL(requested) : undefined
+    if (override?.protocol === 'https:') {
+      style = override.href
+      styleOverride = true
+    }
   } catch {
-    /* Use the default style. */
+    /* Use the theme style. */
   }
   try {
     setWorkerUrl(workerUrl)
@@ -255,9 +276,18 @@ function start() {
     map.touchZoomRotate.disableRotation()
     map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right')
     map.on('error', (event) => {
+      if (switching) {
+        switching = false
+        const failed = theme.value
+        revertMode()
+        if (theme.value === failed) error.value = '지도를 불러오지 못했습니다.'
+        return
+      }
       if (map?.isStyleLoaded() || overlay) return
-      if (style !== defaultStyle) {
-        style = defaultStyle
+      const fallback = mapThemes[theme.value].style
+      if (style !== fallback) {
+        style = fallback
+        styleOverride = false
         map?.setStyle(style)
       } else {
         error.value = event.error ? '지도를 불러오지 못했습니다.' : ''
@@ -265,11 +295,13 @@ function start() {
     })
     map.on('style.load', () => {
       error.value = ''
+      switching = false
+      dirty = true
       if (!overlay && map) {
         overlay = new MapLibreOverlay({ interleaved: false, layers: [] })
         map.addControl(overlay)
+        reportBounds()
       }
-      reportBounds()
     })
     map.on('moveend', reportBounds)
     map.on('resize', reportBounds)
@@ -332,7 +364,7 @@ defineExpose({ reset, focusAircraft })
   right: 0.65rem;
   top: 0.65rem;
   background: var(--header);
-  color: var(--text);
+  color: var(--on-header);
   border-radius: 6px;
   padding: 0.35rem 0.55rem;
   font-size: 0.75rem;
