@@ -72,8 +72,7 @@ input:focus-visible {
   border-bottom: 1px solid var(--line);
 }
 .identity,
-.header-controls,
-.altitude {
+.header-controls {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -93,18 +92,28 @@ h1 {
   letter-spacing: -0.04em;
 }
 .altitude {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 0.15rem 0.5rem;
+  width: min(12rem, 100%);
   font-size: 0.8rem;
   white-space: nowrap;
 }
 .altitude input {
-  width: clamp(65px, 13vw, 180px);
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
   accent-color: var(--accent);
 }
 .altitude output {
-  min-width: 4.5rem;
-  text-align: right;
+  color: var(--muted);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+.altitude.active output {
+  color: var(--accent);
+  font-weight: 600;
 }
 .reset,
 .map-error button {

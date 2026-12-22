@@ -181,6 +181,9 @@ const number = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
 function measure(value: number | undefined, unit: string) {
   return value == null ? '—' : number.format(value) + ' ' + unit
 }
+const altitudeText = computed(() =>
+  altitude.value ? measure(altitude.value, 'ft') + ' 이상' : '모든 고도',
+)
 
 onMounted(() => {
   void auth.restore()
@@ -246,18 +249,19 @@ onUnmounted(() => {
         >
           {{ user ? user.displayName : '로그인' }}
         </button>
-        <label class="altitude">
-          <span>최저 고도</span>
+        <div class="altitude" :class="{ active: altitude > 0 }">
+          <label for="altitude-min">최저 고도</label>
+          <output for="altitude-min">{{ altitudeText }}</output>
           <input
+            id="altitude-min"
             v-model.number="altitude"
             type="range"
             min="0"
             max="40000"
             step="1000"
-            :aria-valuetext="altitude ? measure(altitude, 'ft') : '전체'"
+            :aria-valuetext="altitudeText"
           />
-          <output>{{ altitude ? measure(altitude, 'ft') : '전체' }}</output>
-        </label>
+        </div>
         <button class="reset" @click="map?.reset()">초기 위치</button>
         <ThemeMenu />
       </div>
