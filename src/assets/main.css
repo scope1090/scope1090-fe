@@ -1,25 +1,45 @@
 * {
   box-sizing: border-box;
 }
-:root {
+:root,
+.header {
   --bg: #0c1729;
-  --header: #10282e;
   --panel: #152238;
   --line: #2a3b52;
   --text: #f1f5f9;
   --muted: #a8b5c7;
   --accent: #22d6e9;
+  --control-border: color-mix(in srgb, var(--muted) 55%, transparent);
+  --hover: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  color-scheme: dark;
+}
+:root {
+  --header: #10282e;
+  --on-header: #f1f5f9;
   --ok: #4ade80;
   --warn: #fbbf24;
   --err: #fb7185;
-  --control-border: color-mix(in srgb, var(--muted) 55%, transparent);
-  --hover: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  --shadow: #00000066;
+  --icon-filter: var(--icon-filter);
   --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
   font-family: 'Pretendard Variable', Pretendard, 'Malgun Gothic', system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
-  color-scheme: dark;
   font-synthesis: none;
+}
+:root[data-theme='light'] {
+  --bg: #f4f7fb;
+  --panel: #ffffff;
+  --line: #d3dce8;
+  --text: #142238;
+  --muted: #4a5b72;
+  --accent: #00677d;
+  --ok: #15803d;
+  --warn: #b45309;
+  --err: #be123c;
+  --shadow: #14223829;
+  --icon-filter: none;
+  color-scheme: light;
 }
 body {
   margin: 0;
@@ -119,7 +139,7 @@ h1 {
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--line);
-  box-shadow: 0 2px 12px #00000066;
+  box-shadow: 0 2px 12px var(--shadow);
 }
 .tooltip {
   position: absolute;
@@ -353,7 +373,7 @@ dd {
   border-top: 1px solid var(--line);
 }
 .map-shell .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
-  filter: invert(1);
+  filter: var(--icon-filter);
 }
 .map-shell .maplibregl-ctrl.maplibregl-ctrl-attrib {
   background: color-mix(in srgb, var(--panel) 85%, transparent);
@@ -363,7 +383,7 @@ dd {
   color: var(--text);
 }
 .map-shell .maplibregl-ctrl-attrib-button {
-  filter: invert(1);
+  filter: var(--icon-filter);
 }
 
 .watch-add {
