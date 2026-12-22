@@ -8,6 +8,7 @@ import AirportTrafficPanel from './AirportTrafficPanel.vue'
 import AiQueryPanel from './AiQueryPanel.vue'
 import AuthPanel from './AuthPanel.vue'
 import WatchPanel from './WatchPanel.vue'
+import ThemeMenu from './ThemeMenu.vue'
 import { createAuth, type AuthUser } from './auth'
 import type { FlightEvent } from './flightEvents'
 import { useAircraftTrack } from './useAircraftTrack'
@@ -258,6 +259,7 @@ onUnmounted(() => {
           <output>{{ altitude ? measure(altitude, 'ft') : '전체' }}</output>
         </label>
         <button class="reset" @click="map?.reset()">초기 위치</button>
+        <ThemeMenu />
       </div>
     </header>
     <div class="body">
