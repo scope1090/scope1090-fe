@@ -34,6 +34,9 @@ const labels: Record<string, ClaimLabel> = {
   window_min: { label: '조회 기간', unit: '분' },
   takeoff: { label: '이륙', unit: '건' },
   landing: { label: '착륙', unit: '건' },
+  'counts.aircraft': { label: '공항 근처 항공기', unit: '대' },
+  'counts.takeoff': { label: '이륙', unit: '건' },
+  'counts.landing': { label: '착륙', unit: '건' },
 }
 
 function formatValue(value: AiClaim['value'], unit?: string) {
