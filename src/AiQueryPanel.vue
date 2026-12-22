@@ -16,6 +16,7 @@ const outcome = shallowRef<AiQueryOutcome>()
 let active: AbortController | undefined
 const errorMessages = {
   limited: '요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.',
+  dailyLimit: '오늘 사용할 수 있는 AI 질의 횟수를 모두 썼습니다. 내일 다시 이용해 주세요.',
   unavailable: 'AI 질의 서버가 준비 중입니다.',
   disabled: 'AI 질의 기능이 꺼져 있습니다.',
   timeout: '30초 안에 응답을 받지 못했습니다. 다시 시도할 수 있습니다.',
