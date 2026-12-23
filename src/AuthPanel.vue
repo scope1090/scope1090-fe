@@ -1,18 +1,25 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import type { AccountResult, Auth, AuthResult, AuthUser } from './auth'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import type { AccountResult, AuthResult } from './auth'
+import { useAuthStore } from './stores/auth'
 import { mockMode } from './useAircraftStream'
 import { passwordProblem, passwordRuleText } from './passwordRule'
 
-const props = defineProps<{
-  auth: Auth
-  user?: AuthUser
-  required?: 'ai' | 'watch'
-  expired: boolean
-}>()
 const emit = defineEmits<{ close: [] }>()
 const accountManage = mockMode || import.meta.env.VITE_ACCOUNT_MANAGE === 'on'
-const mode = ref<'login' | 'register'>('login')
+const route = useRoute()
+const router = useRouter()
+const authStore = useAuthStore()
+const auth = authStore.client
+const user = computed(() => authStore.user)
+const expired = computed(() => authStore.sessionExpired)
+const required = computed(() => {
+  const target = String(route.query.redirect ?? '')
+  if (target.startsWith('/watch')) return 'watch'
+  return target.startsWith('/ai') ? 'ai' : undefined
+})
+const mode = computed(() => (route.name === 'register' ? 'register' : 'login'))
 const email = ref('')
 const password = ref('')
 const displayName = ref('')
@@ -64,22 +71,23 @@ async function submit() {
   feedback.value = ''
   const result =
     mode.value === 'login'
-      ? await props.auth.login(email.value, password.value)
-      : await props.auth.signup(email.value, password.value, displayName.value)
+      ? await auth.login(email.value, password.value)
+      : await auth.signup(email.value, password.value, displayName.value)
   pending.value = false
   password.value = ''
   if (result.kind === 'ready') email.value = ''
   feedback.value = describe(result)
 }
 
-function switchMode(next: typeof mode.value) {
-  mode.value = next
+function switchMode(next: 'login' | 'register') {
   feedback.value = ''
   password.value = ''
+  void router.push({ name: next, query: route.query })
 }
 
 async function logout() {
-  await props.auth.logout()
+  await auth.logout()
+  await router.replace('/login')
   email.value = ''
   feedback.value = '로그아웃했습니다.'
 }
@@ -92,7 +100,7 @@ function describeAccount(result: AccountResult) {
 }
 
 function startEdit() {
-  nameDraft.value = props.user?.displayName ?? ''
+  nameDraft.value = user.value?.displayName ?? ''
   feedback.value = ''
   view.value = 'edit'
 }
@@ -116,13 +124,13 @@ async function saveName() {
     feedback.value = nameProblem
     return
   }
-  if (name === props.user?.displayName) {
+  if (name === user.value?.displayName) {
     cancel()
     return
   }
   pending.value = true
   feedback.value = ''
-  const result = await props.auth.updateName(name)
+  const result = await auth.updateName(name)
   pending.value = false
   if (result.kind === 'ready') {
     view.value = 'show'
@@ -138,7 +146,7 @@ async function withdraw() {
   }
   pending.value = true
   feedback.value = ''
-  const result = await props.auth.deleteAccount(withdrawPassword.value)
+  const result = await auth.deleteAccount(withdrawPassword.value)
   pending.value = false
   withdrawPassword.value = ''
   if (result.kind === 'ready') {
@@ -149,7 +157,7 @@ async function withdraw() {
 }
 
 watch(
-  () => props.user?.id,
+  () => user.value?.id,
   () => {
     view.value = 'show'
     withdrawPassword.value = ''

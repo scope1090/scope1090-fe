@@ -3,13 +3,12 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import logo from './assets/scope1090-logo.png'
 import MapView from './MapView.vue'
 import AircraftSearch from './AircraftSearch.vue'
-import EventPanel from './EventPanel.vue'
-import AirportTrafficPanel from './AirportTrafficPanel.vue'
-import AiQueryPanel from './AiQueryPanel.vue'
-import AuthPanel from './AuthPanel.vue'
-import WatchPanel from './WatchPanel.vue'
 import ThemeMenu from './ThemeMenu.vue'
-import { createAuth, type AuthUser } from './auth'
+import { useRoute, useRouter } from 'vue-router'
+import { aiQueryEnabled, watchItemsEnabled } from './features'
+import { safeRedirect } from './redirect'
+import { useAuthStore } from './stores/auth'
+import { useUiStore } from './stores/ui'
 import type { FlightEvent } from './flightEvents'
 import { useAircraftTrack } from './useAircraftTrack'
 import type { Aircraft, Bounds } from './aircraft'
@@ -18,23 +17,12 @@ import { apiBase, mockMode, useAircraftStream } from './useAircraftStream'
 import { sourceCredits } from './sourceCredits'
 
 const importSource = import.meta.env.VITE_DATA_SOURCE
-const aiQuery = mockMode || import.meta.env.VITE_AI_QUERY === 'on'
-const watchItems = mockMode || import.meta.env.VITE_WATCH_ITEMS === 'on'
 const map = ref<InstanceType<typeof MapView>>()
 const altitude = ref(0)
-type Panel = 'events' | 'traffic' | 'ai' | 'auth' | 'watch'
-const user = ref<AuthUser>()
-const auth = createAuth({
-  base: apiBase,
-  onChange: (value) => {
-    user.value = value
-  },
-})
-const continueTo = ref<'ai' | 'watch'>()
-const watchPrefill = ref('')
-const aiQuestion = ref('')
-const sessionExpired = ref(false)
-const panel = ref<Panel>()
+const route = useRoute()
+const router = useRouter()
+const authStore = useAuthStore()
+const ui = useUiStore()
 const now = ref(Date.now())
 const detail = ref<Aircraft>()
 const detailState = ref('')
@@ -75,8 +63,8 @@ function updateViewport(bounds: Bounds | null) {
   setViewport(bounds, altitude.value)
 }
 
-function showAircraft(id: string) {
-  panel.value = undefined
+async function showAircraft(id: string) {
+  if (route.name !== 'home') await router.push('/')
   select(id)
 }
 
@@ -90,74 +78,85 @@ function showEvent(event: FlightEvent) {
   ) {
     map.value?.focusAircraft(lon, lat)
   }
-  showAircraft(event.icao24)
+  void showAircraft(event.icao24)
 }
 
-function closeAuth() {
-  continueTo.value = undefined
-  panel.value = undefined
+function closePanel() {
+  void router.push('/')
 }
 
-watch(user, (value) => {
-  if (!value) return
-  sessionExpired.value = false
-  if (continueTo.value && panel.value === 'auth') {
-    panel.value = continueTo.value
-    continueTo.value = undefined
-  }
-})
-
-watch(user, (value) => {
-  if (value || panel.value !== 'ai') return
-  continueTo.value = 'ai'
-  panel.value = 'auth'
-})
-
-async function openAi() {
-  if (panel.value !== 'ai' && !auth.current() && !(await auth.restore())) {
-    continueTo.value = 'ai'
-    panel.value = 'auth'
-    select()
-    return
-  }
-  togglePanel('ai')
+function isOpen(...names: string[]) {
+  return names.includes(String(route.name))
 }
 
-async function openWatch(icao24 = '') {
-  watchPrefill.value = icao24
-  if (panel.value !== 'watch' && !auth.current() && !(await auth.restore())) {
-    continueTo.value = 'watch'
-    panel.value = 'auth'
-    select()
-    return
-  }
-  if (icao24) {
-    continueTo.value = undefined
-    panel.value = 'watch'
-    select()
-  } else togglePanel('watch')
+function togglePanel(path: string, ...names: string[]) {
+  void router.push(isOpen(...names) ? '/' : path)
+}
+
+function toggleAccount() {
+  togglePanel(authStore.isLoggedIn ? '/me' : '/login', 'login', 'register', 'me')
+}
+
+function addWatch(icao24: string) {
+  ui.watchPrefill = icao24
+  void router.push('/watch')
 }
 
 async function requireLogin() {
-  await auth.logout()
-  sessionExpired.value = true
-  continueTo.value = panel.value === 'watch' ? 'watch' : 'ai'
-  panel.value = 'auth'
+  const redirect = route.meta.requiresAuth ? route.fullPath : route.query.redirect
+  await authStore.expire()
+  await router.push({ name: 'login', query: { redirect } })
 }
 
 function syncAuth(event: StorageEvent) {
-  auth.handleStorage(event.key, event.newValue)
+  authStore.client.handleStorage(event.key, event.newValue)
 }
 
-function togglePanel(next: Panel) {
-  continueTo.value = undefined
-  panel.value = panel.value === next ? undefined : next
-  if (panel.value) select()
-}
+const panelBindings = computed<Record<string, unknown>>(() => {
+  switch (route.name) {
+    case 'events':
+      return { streamTime: streamTime.value, onSelect: showEvent, onClose: closePanel }
+    case 'traffic':
+      return { onSelect: focusAircraft, onClose: closePanel }
+    case 'ai':
+      return {
+        auth: authStore.client,
+        modelValue: ui.aiQuestion,
+        'onUpdate:modelValue': (value: string) => (ui.aiQuestion = value),
+        onUnauthorized: requireLogin,
+        onClose: closePanel,
+      }
+    case 'watch':
+    case 'watch-detail':
+      return { onSelect: showAircraft, onUnauthorized: requireLogin, onClose: closePanel }
+    case 'login':
+    case 'register':
+    case 'me':
+      return { onClose: closePanel }
+    default:
+      return {}
+  }
+})
+
+watch(
+  () => route.name,
+  (name) => {
+    if (name && name !== 'home') select()
+  },
+)
+watch(
+  () => authStore.user,
+  (user) => {
+    if (user && (route.name === 'login' || route.name === 'register'))
+      void router.replace(safeRedirect(route.query.redirect))
+    else if (!user && route.meta.requiresAuth && !authStore.sessionExpired)
+      void router.replace({ name: 'login', query: { redirect: route.fullPath } })
+  },
+)
 
 function focusAircraft(aircraft: { icao24: string; lat: number; lon: number }) {
   map.value?.focusAircraft(aircraft.lon, aircraft.lat)
-  showAircraft(aircraft.icao24)
+  void showAircraft(aircraft.icao24)
 }
 
 watch(altitude, () => setViewport(viewport, altitude.value))
@@ -192,7 +191,7 @@ const altitudeText = computed(() =>
 )
 
 onMounted(() => {
-  void auth.restore()
+  void authStore.client.restore()
   window.addEventListener('storage', syncAuth)
   timer = window.setInterval(() => {
     now.value = Date.now()
@@ -216,45 +215,45 @@ onUnmounted(() => {
         <button
           type="button"
           class="reset"
-          :aria-pressed="panel === 'events'"
-          @click="togglePanel('events')"
+          :aria-pressed="isOpen('events')"
+          @click="togglePanel('/events', 'events')"
         >
           운항 이벤트
         </button>
         <button
           type="button"
           class="reset"
-          :aria-pressed="panel === 'traffic'"
-          @click="togglePanel('traffic')"
+          :aria-pressed="isOpen('traffic')"
+          @click="togglePanel('/traffic', 'traffic')"
         >
           공항 통행량
         </button>
         <button
-          v-if="aiQuery"
+          v-if="aiQueryEnabled"
           type="button"
           class="reset"
           aria-label="AI 질의"
-          :aria-pressed="panel === 'ai'"
-          @click="openAi"
+          :aria-pressed="isOpen('ai')"
+          @click="togglePanel('/ai', 'ai')"
         >
           <span class="ai-icon" aria-hidden="true"></span>AI
         </button>
         <button
-          v-if="watchItems"
+          v-if="watchItemsEnabled"
           type="button"
           class="reset"
-          :aria-pressed="panel === 'watch'"
-          @click="openWatch()"
+          :aria-pressed="isOpen('watch', 'watch-detail')"
+          @click="togglePanel('/watch', 'watch', 'watch-detail')"
         >
           관심 항공기
         </button>
         <button
           type="button"
           class="reset"
-          :aria-pressed="panel === 'auth'"
-          @click="togglePanel('auth')"
+          :aria-pressed="isOpen('login', 'register', 'me')"
+          @click="toggleAccount"
         >
-          {{ user ? user.displayName : '로그인' }}
+          {{ authStore.user?.displayName ?? '로그인' }}
         </button>
         <div class="altitude" :class="{ active: altitude > 0 }">
           <label for="altitude-min">최저 고도</label>
@@ -284,41 +283,10 @@ onUnmounted(() => {
         @viewport="updateViewport"
         @select="showAircraft"
       />
-      <EventPanel
-        v-if="panel === 'events'"
-        :stream-time="streamTime"
-        @select="showEvent"
-        @close="panel = undefined"
-      />
-      <AirportTrafficPanel
-        v-else-if="panel === 'traffic'"
-        @select="focusAircraft"
-        @close="panel = undefined"
-      />
-      <AuthPanel
-        v-else-if="panel === 'auth'"
-        :auth="auth"
-        :user="user"
-        :required="continueTo"
-        :expired="sessionExpired"
-        @close="closeAuth"
-      />
-      <WatchPanel
-        v-else-if="panel === 'watch'"
-        :auth="auth"
-        :prefill="watchPrefill"
-        @unauthorized="requireLogin"
-        @select="showAircraft"
-        @close="panel = undefined"
-      />
-      <AiQueryPanel
-        v-else-if="panel === 'ai'"
-        v-model="aiQuestion"
-        :auth="auth"
-        @unauthorized="requireLogin"
-        @close="panel = undefined"
-      />
-      <aside v-else-if="selectedId" class="details" aria-label="항공기 상세">
+      <RouterView v-slot="{ Component }">
+        <component :is="Component" v-if="route.name !== 'home'" v-bind="panelBindings" />
+      </RouterView>
+      <aside v-if="route.name === 'home' && selectedId" class="details" aria-label="항공기 상세">
         <div class="details-heading">
           <div>
             <p>항공기 상세</p>
@@ -372,8 +340,13 @@ onUnmounted(() => {
             </dd>
           </div>
         </dl>
-        <button v-if="watchItems" type="button" class="watch-add" @click="openWatch(selectedId)">
-          관심 항공기에 담기
+        <button
+          v-if="watchItemsEnabled"
+          type="button"
+          class="watch-add"
+          @click="addWatch(selectedId)"
+        >
+          관심 항공기 등록
         </button>
         <section class="track-controls" aria-label="과거 항적">
           <h3>과거 항적</h3>

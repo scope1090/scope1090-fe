@@ -14,7 +14,7 @@
 
 ## 기술 스택
 
-Vue 3, Vite, TypeScript, MapLibre GL, deck.gl. 상태 관리는 Pinia 없이 `ref`와 composable로 구현했습니다. 폰트(Pretendard, IBM Plex Mono)는 npm 패키지로 번들합니다.
+Vue 3, Vite, TypeScript, MapLibre GL, deck.gl. 로그인 상태·사용자 정보·관심 항공기는 Pinia 스토어로, 화면 전환과 접근 제어는 Vue Router로 관리합니다. 실시간 항공기 데이터는 composable에 둡니다. 배포 서버에는 모든 경로를 `index.html`로 돌리는 설정이 필요합니다. 폰트(Pretendard, IBM Plex Mono)는 npm 패키지로 번들합니다.
 
 Node.js `^22.18.0` 또는 `>=24.12.0`이 필요합니다.
 
@@ -82,6 +82,8 @@ CI(`.github/workflows/ci.yml`)는 `npm ci`, `npm run lint`, `npm test`, `npm run
 ## 폴더 구조
 
 - `src/App.vue`: 화면 배치, 패널 전환, 로그인 흐름
+- `src/router.ts`: 라우트와 접근 가드
+- `src/stores/`: 인증, 관심 항공기, 화면 입력값 스토어
 - `src/MapView.vue`: MapLibre 지도와 deck.gl 레이어
 - `src/useAircraftStream.ts`, `src/aircraftFeed.ts`: WebSocket 구독과 snapshot·delta 적용
 - `src/auth.ts`: 토큰 저장·갱신
