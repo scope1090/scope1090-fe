@@ -21,9 +21,9 @@ export type WatchResult<T> = { kind: 'ready'; value: T } | { kind: WatchFailure;
 
 export const watchMessages: Record<WatchFailure, string> = {
   invalid: '입력한 내용을 확인하세요.',
-  duplicate: '이미 담은 항공기입니다.',
-  limit: '관심 항공기는 최대 100개까지 담을 수 있습니다.',
-  forbidden: '본인이 담은 항목만 수정하거나 삭제할 수 있습니다.',
+  duplicate: '이미 등록한 항공기입니다.',
+  limit: '관심 항공기는 최대 100개까지 등록할 수 있습니다.',
+  forbidden: '본인이 등록한 항목만 수정하거나 삭제할 수 있습니다.',
   missing: '항목을 찾을 수 없습니다. 이미 삭제됐을 수 있습니다.',
   unauthorized: '세션이 만료됐습니다. 다시 로그인하세요.',
   unavailable: '서버에 연결하지 못했습니다. 잠시 후 다시 시도하세요.',
@@ -117,6 +117,9 @@ export function createWatchApi(auth: Auth) {
       const params = new URLSearchParams({ limit: String(watchPageSize), offset: String(offset) })
       if (mine) params.set('mine', 'true')
       return call('GET', '?' + params.toString(), undefined, parseWatchItems)
+    },
+    get(id: number) {
+      return call('GET', '/' + id, undefined, parseWatchItem)
     },
     add(icao24: string, memo: string) {
       return call('POST', '', { icao24, memo: memo.trim() || undefined }, parseWatchItem)
